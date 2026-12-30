@@ -291,6 +291,9 @@ export function understand(text) {
   return found;
 }
 
+/** The shortest a bolt can be: half as long as it is thick. */
+export const shortestOf = size => Math.max(2, Math.ceil(parseFloat(size.slice(1)) / 2));
+
 /** Turns wishes into a part that exists, and says what it had to change. */
 export function settle(wish, before) {
   const part = { ...before, ...wish }, notes = [];
@@ -317,7 +320,7 @@ export function settle(wish, before) {
   }
   if (!(part.thread in THREADS)) part.thread = "plain";
   if (KINDS[part.kind].bolt) {
-    const shortest = Math.max(2, Math.ceil(parseFloat(part.size.slice(1)) / 2)), length = Math.round(part.length * 100) / 100;
+    const shortest = shortestOf(part.size), length = Math.round(part.length * 100) / 100;
     part.length = length >= shortest && length <= LONGEST ? length : Math.min(Math.max(length || 20, shortest), LONGEST);
     if (wish.length !== undefined && part.length !== length)
       notes.push(`The length has to be between ${shortest} and ${LONGEST} mm, so this is ${part.length} mm.`);

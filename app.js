@@ -1,5 +1,5 @@
 // The page: what you pick, the drawing, and the two downloads.
-import { KINDS, LENGTHS, PITCH, RODS, factsOf, nameOf, pitchesOf, recipeOf, settle, sizesOf, understand } from "./parts.js";
+import { KINDS, LENGTHS, LONGEST, PITCH, RODS, factsOf, nameOf, pitchesOf, recipeOf, settle, shortestOf, sizesOf, understand } from "./parts.js";
 import { drawingOf, iconOf, threadName } from "./drawing.js";
 
 const $ = id => document.getElementById(id);
@@ -54,7 +54,8 @@ function showLength() {
   $("usual").innerHTML = LENGTHS.slice(from, from + 5).map(length => choice("usual", length, length, part.length)).join("");
   const under = LENGTHS.filter(length => length < part.length).at(-1), over = LENGTHS.find(length => length > part.length);
   const nearest = [under, over].filter(Boolean).join(" and ");
-  $("odd").textContent = LENGTHS.includes(part.length) ? "" : `Shops don't usually have ${part.length} mm. The nearest are ${nearest} mm.`;
+  $("odd").textContent = LENGTHS.includes(part.length) ? `Type any length from ${shortestOf(part.size)} to ${LONGEST} mm.`
+    : `Fine, but shops don't usually have ${part.length} mm. The nearest are ${nearest} mm.`;
 }
 
 function facts() {
@@ -81,11 +82,17 @@ $("choose").addEventListener("change", ({ target: { name, value } }) => {
   if (name === "thread") wish({ thread: value });
   if (name === "usual") { $("length").value = value; wish({ length: +value }); }
 });
-$("length").addEventListener("input", () => {
-  const length = parseFloat($("length").value.replace(",", "."));
-  if (length > 0) wish({ length });
-});
-$("length").addEventListener("blur", () => { $("length").value = part.length; });
+
+/** Takes a typed length over as soon as it's possible, and never writes into the box while somebody types in it. */
+function typed(box) {
+  const text = box.value.trim().replace(",", "."), length = Number(text), shortest = shortestOf(part.size);
+  if (text && length >= shortest && length <= LONGEST) wish({ length });
+  else $("odd").textContent = `The length has to be between ${shortest} and ${LONGEST} mm.`;
+}
+$("length").addEventListener("focus", () => $("length").select());
+$("length").addEventListener("input", () => typed($("length")));
+$("length").addEventListener("blur", () => { $("length").value = part.length; showLength(); });
+$("length").addEventListener("keydown", event => { if (event.key === "Enter") $("length").blur(); });
 $("say").addEventListener("input", () => {
   const wishes = understand($("say").value);
   if (Object.keys(wishes).length) wish(wishes);
@@ -97,19 +104,36 @@ window.addEventListener("hashchange", () => wish(understand(decodeURIComponent(l
 
 function draw() {
   const wide = Math.floor($("drawing").clientWidth);
-  if (wide) $("drawing").innerHTML = drawingOf(part, wide, wide < 560 ? 470 : Math.round(Math.min(430, Math.max(330, wide * 0.5))));
+  if (!wide) return;
+  const box = $("drawing").querySelector("input, select");                                      // somebody is typing on the drawing
+  $("drawing").querySelector("svg")?.remove();
+  $("drawing").insertAdjacentHTML("afterbegin", drawingOf(part, wide, wide < 560 ? 470 : Math.round(Math.min(430, Math.max(330, wide * 0.5)))));
+  if (box?.tagName === "INPUT") $("drawing").querySelector('[data-edit="length"] text')?.setAttribute("visibility", "hidden");
 }
 new ResizeObserver(draw).observe($("drawing"));
 
-/** A blue size on the drawing leads to its place in the list. */
+/** A blue size on the drawing turns into a box, right where it is. */
 function edit(event) {
-  const what = event.target.closest?.("[data-edit]")?.dataset.edit;
+  const size = event.target.closest?.("[data-edit]"), what = size?.dataset.edit;
   if (!what || (event.type === "keydown" && event.key !== "Enter" && event.key !== " ")) return;
   event.preventDefault();
-  if (what === "length") $("length").select();
-  const field = what === "length" ? $("length") : $("sizes").querySelector(":checked");
-  field.focus();
-  field.closest("fieldset, .field").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  const sheet = $("drawing").getBoundingClientRect(), place = size.querySelector("text").getBoundingClientRect();
+  const box = document.createElement(what === "length" ? "input" : "select");
+  box.style.left = `${Math.min(Math.max(place.x + place.width / 2 - sheet.x, 56), sheet.width - 56)}px`;
+  box.style.top = `${place.y + place.height / 2 - sheet.y}px`;
+  if (what === "length") {
+    Object.assign(box, { type: "text", inputMode: "decimal", value: part.length, ariaLabel: "Length in mm" });
+    box.addEventListener("input", () => typed(box));
+  } else {
+    box.ariaLabel = "Size";
+    box.append(...sizesOf(part.kind, part.rod).map(name => new Option(name, name, false, name === part.size)));
+    box.addEventListener("change", () => { wish({ size: box.value }); box.blur(); });
+  }
+  box.addEventListener("keydown", ({ key }) => { if (key === "Enter" || key === "Escape") box.blur(); });
+  box.addEventListener("blur", () => { box.remove(); draw(); }, { once: true });
+  $("drawing").append(box);
+  box.focus();
+  box.select?.();
 }
 $("drawing").addEventListener("click", edit);
 $("drawing").addEventListener("keydown", edit);

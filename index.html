@@ -29,9 +29,10 @@
     <fieldset id="rods"><legend>T-slot rod</legend><div class="row"></div></fieldset>
     <fieldset id="sizes"><legend>Size</legend><div class="row"></div></fieldset>
     <div class="field" id="lengths">
-      <label for="length">Length under the head, in mm</label>
-      <div class="row"><input id="length" type="text" inputmode="decimal"><span id="usual" class="row"></span></div>
+      <label for="length">Length under the head</label>
+      <div class="measure"><input id="length" type="text" inputmode="decimal" aria-describedby="odd"><span>mm</span></div>
       <p id="odd" role="status"></p>
+      <div class="usual"><span id="usual-name">Usual lengths</span><div id="usual" class="row" role="radiogroup" aria-labelledby="usual-name"></div></div>
     </div>
     <fieldset id="pitches"><legend>Thread</legend><div></div></fieldset>
     <fieldset id="threads"><legend>Thread in the model</legend><div></div></fieldset>

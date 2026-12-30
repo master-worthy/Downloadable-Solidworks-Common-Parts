@@ -30,8 +30,11 @@ legend, .field > label { display: block; margin-bottom: 8px; }
 #choose p { font-size: 14px; color: var(--soft); margin-top: 6px; }
 #choose p:empty { display: none; }
 input[type="text"] { font: inherit; width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--soft); border-radius: 2px; background: #fff; color: var(--ink); }
-#lengths input { width: 84px; color: var(--blue); font-weight: 700; }
-#lengths #usual { flex: 1; }
+.measure { position: relative; }
+.measure input[type="text"] { height: 56px; padding-right: 60px; border: 2px solid var(--blue); color: var(--blue); font-size: 24px; font-weight: 700; }
+.measure span { position: absolute; right: 14px; top: 50%; translate: 0 -50%; color: var(--soft); pointer-events: none; }
+.usual { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; margin-top: 10px; font-size: 14px; color: var(--soft); }
+.usual .chip { color: var(--ink); font-size: 16px; }
 
 .pick { position: relative; display: block; font-weight: 400; cursor: pointer; }
 .pick input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
@@ -40,7 +43,7 @@ input[type="text"] { font: inherit; width: 100%; height: 44px; padding: 0 12px; 
 .chip:hover span { border-color: var(--blue); }
 .pick input:checked + span { background: var(--blue); border-color: var(--blue); color: #fff; }
 .pick input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 2px; }
-#usual .chip span { min-width: 44px; height: 44px; line-height: 42px; }
+#usual .chip span { min-width: 42px; }
 
 .line > span { display: grid; grid-template-columns: 58px 1fr; gap: 12px; align-items: center; min-height: 42px; padding: 5px 12px; background: #fff; border: 1px solid var(--rule); border-bottom-width: 0; font-weight: 400; }
 .line:first-child > span { border-radius: 2px 2px 0 0; }
@@ -55,7 +58,8 @@ input[type="text"] { font: inherit; width: 100%; height: 44px; padding: 0 12px; 
 /* ---- the sheet ---- */
 #sheet { min-width: 0; }
 .frame { background: var(--sheet); outline: 14px solid var(--sheet); outline-offset: 0; margin: 14px; border: 2px solid var(--ink); }
-#drawing { min-height: 300px; }
+#drawing { position: relative; min-height: 300px; }
+#drawing > input, #drawing > select { position: absolute; translate: -50% -50%; width: 104px; height: 40px; padding: 0 8px; border: 2px solid var(--blue); border-radius: 2px; background: #fff; color: var(--blue); font: 700 18px "B612", "Segoe UI", sans-serif; text-align: center; }
 #drawing svg { display: block; margin: 0 auto; }
 #drawing text { font: 17px "B612", "Segoe UI", sans-serif; }
 .edge { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
