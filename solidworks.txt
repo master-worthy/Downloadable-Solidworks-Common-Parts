@@ -350,6 +350,9 @@ public static class Maker
         foreach (double[] l in All(words, "line")) drawn.Add(pen.Ask("CreateLine", Metres(new double[] { l[0], l[1], 0, l[2], l[3], 0 })));
         foreach (double[] c in All(words, "arc"))
             drawn.Add(pen.Ask("CreateArc", Metres(new double[] { c[0], 0, 0, c[1], c[2], 0, c[3], c[4], 0 }, -1)));                         // -1 = clockwise
+        foreach (double[] b in All(words, "bow"))
+            drawn.Add(pen.Ask("CreateArc", Metres(new double[] { b[0], b[1], 0, b[2], b[3], 0, b[4], b[5], 0 }, (int)b[6])));
+        foreach (double[] r in All(words, "circle")) drawn.Add(pen.Ask("CreateCircleByRadius", Metres(new double[] { r[0], r[1], 0, r[2] })));
         try
         {
             part.Ask("ClearSelection2", true);

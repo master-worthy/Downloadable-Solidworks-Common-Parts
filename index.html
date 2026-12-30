@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IITBRT Common Parts</title>
-<meta name="description" content="Bolts, nuts and washers for the IIT Bombay Rocket Team. Pick one, check it on the drawing and download it as STEP or for SolidWorks.">
+<meta name="description" content="Bolts, nuts, washers and aluminium profiles for the IIT Bombay Rocket Team. Pick one, check it on the drawing and download it as STEP or for SolidWorks.">
 <link rel="icon" href="look/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="look/style.css">
 <script type="module" src="app.js"></script>
@@ -26,8 +26,9 @@
     <fieldset id="rods"><legend>T-slot rod</legend><div class="segments"></div></fieldset>
     <fieldset id="types"><legend>Type</legend><div class="segments"></div></fieldset>
     <fieldset id="sizes"><legend>Size</legend><div class="chips"></div></fieldset>
+    <fieldset id="versions"><legend>Version</legend><div class="versions"></div></fieldset>
     <div id="lengths">
-      <div class="top"><label for="length">Length under the head</label><span id="limits"></span></div>
+      <div class="top"><label for="length" id="length-title">Length</label><span id="limits"></span></div>
       <div class="measure"><input id="length" type="text" inputmode="decimal" aria-describedby="limits odd"><span>mm</span></div>
       <div id="usual" class="segments" role="radiogroup" aria-label="Usual lengths"></div>
       <p id="odd" role="status"></p>

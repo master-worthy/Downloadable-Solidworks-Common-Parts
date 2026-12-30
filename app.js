@@ -1,11 +1,12 @@
 // The page: what you pick, the drawing, the 3D view and the downloads.
-import { KINDS, LENGTHS, LONGEST, PITCH, RODS, TYPES, factsOf, nameOf, pitchesOf, recipeOf, settle, shortestOf, sizesOf, standardOf,
-  understand } from "./parts.js";
-import { drawingOf, iconOf } from "./drawing.js";
+import { KINDS, PITCH, RODS, TYPES, factsOf, lengthsOf, nameOf, pitchesOf, recipeOf, settle, sizesOf, standardOf, understand,
+  versionsOf } from "./parts.js";
+import { drawingOf, iconOf, pictureOf } from "./drawing.js";
 import { viewOn } from "./view.js";
 
 const $ = id => document.getElementById(id);
-const START = { kind: "hex", rod: "20", type: "normal", size: "M8", length: 25, pitch: 1.25, thread: "plain" };
+const START = { kind: "hex", rod: "20", type: "normal", section: "20x20", version: "T-slot", size: "M8", length: 25, lengthOf: "bolt", other: 500,
+  pitch: 1.25, thread: "plain" };
 const linked = () => understand(location.hash.slice(1).replace(/_|%20/g, " "));                 // the part that a link names
 let part = settle(linked(), START).part;
 
@@ -28,18 +29,21 @@ function fill(id, html) {
 }
 
 function show() {
-  const { bolt } = KINDS[part.kind], pitches = pitchesOf(part.kind, part.size), name = nameOf(part);
-  const titles = Object.entries(KINDS).map(([kind, { label }]) => [kind, kind === "button" ? "Button head" : label]);
+  const pitches = pitchesOf(part.kind, part.size), name = nameOf(part), washer = part.kind === "washer", profile = part.kind === "profile";
+  const titles = Object.entries(KINDS).map(([kind, { label }]) => [kind, { button: "Button head", profile: "Alu profile" }[kind] ?? label]);
   fill("kinds", titles.map(([kind, title]) => choice("kind", kind, iconOf(kind) + title.replace(" ", "<br>"), part.kind)).join(""));
   $("rods").hidden = part.kind !== "hammer";
   fill("rods", RODS.map(rod => choice("rod", rod, `${rod} mm`, part.rod)).join(""));
-  const washer = part.kind === "washer";
-  for (const id of ["pitches", "threads"]) $(id).hidden = washer;
+  for (const id of ["pitches", "threads"]) $(id).hidden = washer || profile;
   $("types").hidden = !washer;
   fill("types", TYPES.map(type => choice("type", type, type[0].toUpperCase() + type.slice(1), part.type)).join(""));
-  fill("sizes", sizesOf(part).map(size => choice("size", size, size, part.size)).join(""));
-  $("lengths").hidden = !bolt;
-  if (bolt) showLength();
+  fill("sizes", sizesOf(part).map(size => profile ? choice("section", size, size, part.section) : choice("size", size, size, part.size)).join(""));
+  $("sizes").classList.toggle("long", profile);
+  const versions = profile ? versionsOf(part.section) : [];
+  $("versions").hidden = versions.length < 2;
+  if (versions.length > 1) fill("versions", versions.map(name => choice("version", name, pictureOf(part.section, name) + name, part.version)).join(""));
+  $("lengths").hidden = !lengthsOf(part);
+  if (lengthsOf(part)) showLength();
   fill("pitches", pitches.map(pitch => choice("pitch", pitch, `${pitch} mm ${pitch === PITCH[part.size] ? "coarse" : "fine"}`, part.pitch)).join(""));
   fill("threads", Object.entries(MODEL).map(([value, [title]]) => choice("thread", value, title, part.thread)).join(""));
   $("model").textContent = MODEL[part.thread][1];
@@ -54,20 +58,27 @@ function show() {
 }
 
 function showLength() {
-  const field = $("length");
+  const field = $("length"), { usual, shortest, longest } = lengthsOf(part), { bolt } = KINDS[part.kind];
   if (document.activeElement !== field) field.value = part.length;
-  const near = LENGTHS.reduce((best, length, n) => Math.abs(length - part.length) < Math.abs(LENGTHS[best] - part.length) ? n : best, 0);
-  const smallest = LENGTHS.findIndex(length => length >= parseFloat(part.size.slice(1)));
-  const from = Math.max(smallest, Math.min(near - 2, LENGTHS.length - 6));
-  $("usual").innerHTML = LENGTHS.slice(from, from + 6).map(length => choice("usual", length, length, part.length)).join("");
-  const under = LENGTHS.filter(length => length < part.length).at(-1), over = LENGTHS.find(length => length > part.length);
+  const near = usual.reduce((best, length, n) => Math.abs(length - part.length) < Math.abs(usual[best] - part.length) ? n : best, 0);
+  const smallest = bolt ? usual.findIndex(length => length >= parseFloat(part.size.slice(1))) : 0;
+  const from = Math.max(smallest, Math.min(near - 2, usual.length - 6));
+  $("usual").innerHTML = usual.slice(from, from + 6).map(length => choice("usual", length, length, part.length)).join("");
+  const under = usual.filter(length => length < part.length).at(-1), over = usual.find(length => length > part.length);
   const nearest = [under, over].filter(Boolean).join(" and ");
-  $("limits").textContent = `any, from ${shortestOf(part.size)} to ${LONGEST} mm`;
-  $("odd").textContent = LENGTHS.includes(part.length) ? "" : `Shops don't usually have ${part.length} mm. The nearest are ${nearest} mm.`;
+  $("length-title").textContent = bolt ? "Length under the head" : "Length";
+  $("limits").textContent = `any, from ${shortest} to ${longest} mm`;
+  $("odd").textContent = !bolt || usual.includes(part.length) ? "" : `Shops don't usually have ${part.length} mm. The nearest are ${nearest} mm.`;
 }
 
 function facts() {
   const f = factsOf(part), standard = ["Standard", standardOf(part)];
+  if (part.kind === "profile") {
+    const holes = f.circles.filter(([, , r]) => 2 * r === f.hole).length, kg = f.weight * part.length / 1000;
+    const hole = f.square ? `${f.square} mm square` : f.hole ? `${holes > 1 ? `${holes} \u00d7 ` : ""}\u00d8${f.hole}${f.screw ? `, for ${f.screw}` : ""}` : "none";
+    return [["Slot", `${f.slot} mm${f.end ? `, ${f.end} mm at the ends` : ""}`], ["Hole", hole], ["Weight", `${f.weight} kg/m, so ${+kg.toPrecision(3)} kg`],
+      ["From", `Crystal Technology, page ${f.page}`]];
+  }
   if (part.kind === "washer")
     return [standard, ["Fits", `${part.size} bolts`], ["Size", `${f.wide} mm wide, ${f.high} mm thick`],
       ...(f.slit ? [["Shape", "flat, like when it's tight"]] : [])];
@@ -88,7 +99,7 @@ function wish(wishes, note = "") {
 
 $("choose").addEventListener("submit", event => event.preventDefault());
 $("choose").addEventListener("change", ({ target: { name, value } }) => {
-  if (name === "kind" || name === "rod" || name === "type") wish({ [name]: value });
+  if (["kind", "rod", "type", "section", "version"].includes(name)) wish({ [name]: value });
   if (name === "size") wish({ size: value, fine: part.pitch !== PITCH[part.size] && pitchesOf(part.kind, value).length > 1 });
   if (name === "pitch") wish({ pitch: +value });
   if (name === "thread") wish({ thread: value });
@@ -97,9 +108,9 @@ $("choose").addEventListener("change", ({ target: { name, value } }) => {
 
 /** Takes a typed length over as soon as it's possible, and never writes into the box while somebody types in it. */
 function typed(box) {
-  const text = box.value.trim().replace(",", "."), length = Number(text), shortest = shortestOf(part.size);
-  if (text && length >= shortest && length <= LONGEST) wish({ length });
-  else $("odd").textContent = `The length has to be between ${shortest} and ${LONGEST} mm.`;
+  const text = box.value.trim().replace(",", "."), length = Number(text), { shortest, longest } = lengthsOf(part);
+  if (text && length >= shortest && length <= longest) wish({ length });
+  else $("odd").textContent = `The length has to be between ${shortest} and ${longest} mm.`;
 }
 $("length").addEventListener("focus", () => $("length").select());
 $("length").addEventListener("input", () => typed($("length")));
@@ -108,7 +119,7 @@ $("length").addEventListener("keydown", event => { if (event.key === "Enter") $(
 $("say").addEventListener("input", () => {
   const wishes = understand($("say").value);
   if (Object.keys(wishes).length) wish(wishes);
-  else $("note").textContent = $("say").value.trim() ? "Try something like: hex M8x25, hammer nut 20 M5 or washer M8" : "";
+  else $("note").textContent = $("say").value.trim() ? "Try something like: hex M8x25, washer M8 or profile 20x20 500" : "";
 });
 window.addEventListener("hashchange", () => wish(linked()));
 
@@ -203,12 +214,14 @@ async function model() {
   building = true;
   while (stale) {
     stale = false;
-    const now = part, { shape, problem } = await engine(now, true);
-    $("canvas-text").textContent = problem ? "The 3D view didn't load. The drawing is right anyway." : "Drag to turn it";
+    const now = part, profile = now.kind === "profile", { d, pitch, run, high, wing, W, H } = factsOf(now), { bolt } = KINDS[now.kind];
+    const short = profile ? Math.min(now.length, Math.ceil(1.7 * Math.max(W, H))) : now.length;                // or you'd only see a thin stick
+    const { shape, problem } = await engine({ ...now, length: short }, true);
+    $("canvas-text").textContent = problem ? "The 3D view didn't load. The drawing is right anyway."
+      : short === now.length ? "Drag to turn it" : "Drag to turn it. Only a short piece is shown.";
     if (problem || stale) continue;
-    const { d, pitch, run, high, wing } = factsOf(now), { bolt } = KINDS[now.kind], plain = now.thread === "plain", start = bolt ? -now.length : -(wing ?? high);
-    view.show(shape, plain ? [0, 0, 0, 1] : [start, bolt ? start + run : start + high, pitch, d / 2],
-      ...(bolt ? [[0.62, 0.42, -0.72], [0, 1, 0]] : [[0.72, -0.62, -0.42], [1, 0, 0]]));
+    const start = bolt ? -now.length : -(wing ?? high), thread = now.thread === "plain" ? [0, 0, 0, 1] : [start, start + (bolt ? run : high), pitch, d / 2];
+    view.show(shape, thread, ...(bolt || profile ? [[0.62, 0.42, -0.72], [0, 1, 0]] : [[0.72, -0.62, -0.42], [1, 0, 0]]));
   }
   building = false;
 }

@@ -1,6 +1,7 @@
 // The drawing of a part, worked out from the same numbers as the files. Blue sizes can be changed, black ones are fixed by the standard,
 // just like the lines in a SolidWorks sketch.
-import { KINDS, PITCH, boltOutline, factsOf, hexagon, nameOf, plate, slitAt, tipOf } from "./parts.js";
+import { KINDS, PITCH, boltOutline, factsOf, hexagon, nameOf, plate, profileOf, slitAt, tipOf } from "./parts.js";
+import { left, sectionOf, walk } from "./profiles.js";
 
 const TEXT = 16, ROOT3 = Math.sqrt(3);
 const show = value => String(+value.toFixed(2)), longOf = text => text.length * TEXT * 0.62;
@@ -212,15 +213,63 @@ function washer(part, W, H) {
   return [p, e];
 }
 
+/** The section of a profile with its hollows, as the "d" of an SVG path. (0, 0) lands at ox, oy. */
+function sectionPath({ loops, circles }, scale, ox, oy) {
+  const at = ([x, y]) => `${(ox + x * scale).toFixed(2)} ${(oy - y * scale).toFixed(2)}`;
+  const line = path => walk(path).map(({ from, to, c }, n) => {
+    const r = c && (Math.hypot(from[0] - c[0], from[1] - c[1]) * scale).toFixed(2);
+    return (n ? "" : `M${at(from)}`) + (c ? `A${r} ${r} 0 0 ${left({ from, to, c }) ? 0 : 1} ${at(to)}` : `L${at(to)}`);
+  }).join("") + "Z";
+  const hole = ([x, y, r]) => `M${at([x - r, y])}a${r * scale} ${r * scale} 0 1 0 ${2 * r * scale} 0a${r * scale} ${r * scale} 0 1 0 ${-2 * r * scale} 0Z`;
+  return loops.map(line).join("") + circles.map(hole).join("");
+}
+
+/** From the end and from the right side. A long piece is drawn with a gap in the middle. */
+function profile(part, W, H) {
+  const { shape } = profileOf(part), section = sectionOf({ shape }), { W: wide, H: high } = section, { slot, open = slot, cell, across = 1, down = 1 } = shape;
+  const above = !shape.quarter && !shape.shut && !shape.closed?.includes("top"), opening = shape.end ?? slot;
+  const margin = 46 + longOf(show(high)), top = 56, below = 62, gap = above ? 40 : 40 + longOf(show(slot)), end = 26;
+  const scale = Math.min((W - margin - gap - end - Math.min(150, 0.3 * W)) / wide, (H - top - below) / high, 22);
+  const free = Math.min(W - margin - gap - end - wide * scale, 340), whole = part.length * scale <= free, run = whole ? part.length * scale : free;
+  const x0 = Math.max(margin, (W - wide * scale - gap - run + margin - end) / 2), y0 = top + (H - top - below) / 2, h = high * scale / 2;
+  const e = pen(x0 + wide * scale / 2, y0, scale, W), p = pen(x0 + wide * scale + gap, y0, 1, W), [r, t] = [wide / 2, high / 2];
+
+  e.out.push(`<path class="cut" d="${sectionPath(section, scale, e.X(0), y0)}"/>`);
+  e.across(-r, r, -t, -t, y0 + h + 42, show(wide)).along(t, -t, -r, -r, e.X(-r) - 26, show(high));
+  if (above) {
+    const first = shape.flat ? -28 : shape.extra ? -20 : (1 - across) / 2 * cell;
+    e.across(first - slot / 2, first + slot / 2, t, t, y0 - h - 24, show(slot));
+  } else e.along(slot / 2, -slot / 2, r, r, e.X(r) + 22, show(slot));
+
+  // From the side you see the edges of the slots there
+  const rows = [...Array(down).keys()].map(n => (n - (down - 1) / 2) * (cell ?? 0)), lips = open === slot ? [opening / 2] : [open / 2, slot / 2];
+  const edges = rows.flatMap(y => lips.flatMap(u => [y + u, y - u])).map(y => y * scale), bend = at => 26 * at * (1 - at) * (1 - 2 * at);
+  const bent = y => bend((y + h) / 2 / h), wave = x => [...Array(26).keys()].map(n => 2 * h * n / 25 - h).map(y => [x + bent(y), y]);
+  for (const [from, to] of whole ? [[0, run]] : [[0, run / 2 - 7], [run, run / 2 + 7]]) {
+    const cut = whole ? [[to, -h], [to, h]] : wave(to);
+    p.shape("part", [[from, -h], ...cut, [from, h]]).line("edge", cut[0], [from, -h], [from, h], cut.at(-1)).line(whole ? "edge" : "thin", ...cut);
+    for (const y of edges) p.line("side", [from, y], [whole ? to : to + bent(y), y]);
+  }
+  p.across(0, run, -h, -h, y0 + h + 42, show(part.length), "length", `Length ${part.length} mm, change it`);
+  return [e, p];
+}
+
+/** A small picture of a profile's section. */
+export function pictureOf(section, version) {
+  const found = sectionOf(profileOf({ section, version })), scale = 40 / Math.max(found.W, found.H);
+  return `<svg viewBox="-21 -21 42 42" aria-hidden="true"><path class="small" d="${sectionPath(found, scale, 0, 0)}"/></svg>`;
+}
+
 /** The drawing as SVG, made for a space of W x H on the page. */
 export function drawingOf(part, W, H) {
-  const views = (KINDS[part.kind].bolt ? bolt : { nut, hammer, washer }[part.kind])(part, W, H);
+  const views = (KINDS[part.kind].bolt ? bolt : { nut, hammer, washer, profile }[part.kind])(part, W, H);
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="Drawing of ${nameOf(part)}">`
     + views.flatMap(view => view.out).join("") + "</svg>";
 }
 
 /** A small picture for the list of parts. */
 export function iconOf(kind) {
+  if (kind === "profile") return pictureOf("20x20", "V-slot");
   const shank = "M22 9H52L54 11V17L52 19H22", six = [...Array(6).keys()].map(n => n * Math.PI / 3)
     .map(a => `${(29 + 12.5 * Math.sin(a)).toFixed(1)} ${(14 - 12.5 * Math.cos(a)).toFixed(1)}`).join("L");
   const shape = {

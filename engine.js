@@ -1,6 +1,6 @@
 // Builds a part in the browser and returns it as a STEP file. It runs next to the page, so the page never freezes.
-import { opencascade, setOC, makeLine, makeThreePointArc, assembleWire, makeFace, revolution, basicFaceExtrusion, makeBox, exportSTEP,
-  measureVolume, Vector } from "./engine/cad.js";
+import { opencascade, setOC, makeLine, makeCircle, makeThreePointArc, assembleWire, makeFace, revolution, basicFaceExtrusion, makeBox,
+  exportSTEP, measureVolume, Vector } from "./engine/cad.js";
 import { nameOf, stepsOf } from "./parts.js";
 
 const FAR = 500;
@@ -47,12 +47,40 @@ function faces({ lines, arcs, plane = "front" }) {
 
 const all = shapes => shapes.reduce((sum, shape) => sum.fuse(shape));
 
+/** The section of a profile, with its hollows. Their edges have to go around the other way than the outline. */
+function section({ lines, bows, circles }) {
+  const at = PLACE.right, near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6, loops = [];
+  const left = [...lines.map(([from, to]) => ({ from, to })), ...bows.map(([[x, y], from, to]) => {
+    const r = Math.hypot(from[0] - x, from[1] - y), [a, b] = [from[0] + to[0] - 2 * x, from[1] + to[1] - 2 * y], long = Math.hypot(a, b);
+    return { from, to, through: [x + a / long * r, y + b / long * r] };
+  })];
+  while (left.length) {
+    const chain = [left.shift()];
+    while (!near(chain.at(-1).to, chain[0].from)) {
+      const next = left.findIndex(({ from }) => near(from, chain.at(-1).to));
+      if (next < 0) throw new Error("an outline isn't closed");
+      chain.push(...left.splice(next, 1));
+    }
+    loops.push({ chain, area: chain.reduce((sum, { from: [a, b], to: [c, d] }) => sum + (a * d - c * b) / 2, 0) });
+  }
+  loops.sort((a, b) => Math.abs(b.area) - Math.abs(a.area));
+  const way = Math.sign(loops[0].area), wires = loops.map(({ chain, area }, n) => {
+    const edges = (Math.sign(area) === way) === (n === 0) ? chain : chain.map(({ from, to, through }) => ({ from: to, to: from, through })).reverse();
+    return assembleWire(edges.map(({ from, to, through }) =>
+      through ? makeThreePointArc(at(...from), at(...through), at(...to)) : makeLine(at(...from), at(...to))));
+  });
+  const round = circles.map(([x, y, r]) => assembleWire([makeCircle(r, at(x, y), [-way, 0, 0])]));
+  return makeFace(wires[0], [...wires.slice(1), ...round]);
+}
+
 function build(part) {
   let solid = null;
   for (const step of stepsOf(part)) {
     if (step.do === "turn" || step.do === "turncut") {
       const shape = all(faces(step).map(face => revolution(face, [0, 0, 0], [1, 0, 0], 360)));
       solid = step.do === "turncut" ? solid.cut(shape) : shape;
+    } else if (step.do === "push" && step.circles) {
+      solid = basicFaceExtrusion(section(step), new Vector([step.depth, 0, 0]));
     } else if (step.do === "push") {
       const shape = all(faces({ ...step, plane: "right" }).map(face => basicFaceExtrusion(face, new Vector([step.depth, 0, 0]))));
       solid = solid ? solid.fuse(shape) : shape;

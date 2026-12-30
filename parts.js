@@ -1,5 +1,6 @@
-// Every size on the page, and the shape of every part. All numbers are in mm.
+// Every size on the page, and the shape of every part. All numbers are in mm. The aluminium profiles are in profiles.js.
 // The STEP file and the SolidWorks file are both made from this file, so a wrong number only has to be corrected here.
+import { PROFILES, left, outlineOf } from "./profiles.js";
 
 // Normal (coarse) thread, and the fine threads you can buy for the same size
 export const PITCH = {
@@ -46,10 +47,10 @@ const WASHER = {
     "M8": [8.1, 14.8, 2], "M10": [10.2, 18.1, 2.2], "M12": [12.2, 21.1, 2.5], "M14": [14.2, 24.1, 3], "M16": [16.2, 27.4, 3.5],
     "M20": [20.2, 33.6, 4] } } };
 
-// The lengths shops have
-export const LENGTHS = [2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120, 130, 140, 150,
+// The lengths shops have. Profiles are cut, so they can have any length.
+const LENGTHS = [2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120, 130, 140, 150,
   160, 180, 200];
-export const LONGEST = 300;
+const CUTS = [50, 100, 150, 200, 250, 300, 400, 500, 600, 800, 1000, 1200, 1500, 2000, 2500, 3000, 4000, 5000, 6000];
 
 export const KINDS = {
   allen: { label: "Allen bolt", file: "Allen", standard: "ISO 4762", bolt: true, sizes: ALLEN },
@@ -57,20 +58,32 @@ export const KINDS = {
   button: { label: "Button head bolt", file: "Button", standard: "ISO 7380-1", bolt: true, sizes: BUTTON },
   nut: { label: "Regular nut", file: "Nut", standard: "ISO 4032", bolt: false, sizes: NUT },
   hammer: { label: "Hammer nut", file: "Hammer_Nut", standard: "", bolt: false, sizes: null },
-  washer: { label: "Washer", file: "Washer", standard: "", bolt: false, sizes: null } };
+  washer: { label: "Washer", file: "Washer", standard: "", bolt: false, sizes: null },
+  profile: { label: "Aluminium profile", file: "Profile", standard: "", bolt: false, sizes: null } };
 export const RODS = [...new Set(HAMMER.map(row => row[0]))];
 export const TYPES = Object.keys(WASHER);
 export const THREADS = { plain: "", cosmetic: "_Cosmetic", real: "_Threaded" };
 
+export const versionsOf = section => PROFILES.filter(({ size }) => size === section).map(({ version }) => version);
+export const profileOf = ({ section, version }) => PROFILES.find(one => one.size === section && one.version === version);
+/** Which lengths a part can have, or null if it has none. The shortest bolt is half as long as it is thick. */
+export const lengthsOf = ({ kind, size }) => kind === "profile" ? { usual: CUTS, shortest: 5, longest: 6000 }
+  : KINDS[kind].bolt ? { usual: LENGTHS, shortest: Math.max(2, Math.ceil(parseFloat(size.slice(1)) / 2)), longest: 300 } : null;
+
 const hammerRow = part => HAMMER.find(([rod, , threads]) => rod === part.rod && threads.includes(part.size));
-export const sizesOf = ({ kind, rod, type }) => kind === "hammer" ? HAMMER.filter(row => row[0] === rod).flatMap(row => row[2])
+export const sizesOf = ({ kind, rod, type }) => kind === "profile" ? [...new Set(PROFILES.map(({ size }) => size))]
+  : kind === "hammer" ? HAMMER.filter(row => row[0] === rod).flatMap(row => row[2])
   : Object.keys((kind === "washer" ? WASHER[type] : KINDS[kind]).sizes);
-export const pitchesOf = (kind, size) => [PITCH[size], ...(kind === "hammer" || kind === "washer" ? [] : FINE[size] ?? [])];
+export const pitchesOf = (kind, size) => [PITCH[size], ...(KINDS[kind].bolt || kind === "nut" ? FINE[size] ?? [] : [])];
 export const standardOf = part => part.kind === "washer" ? WASHER[part.type].standard : KINDS[part.kind].standard;
 
-/** A part is { kind, size, length, pitch, thread, rod, type }. Bolts have a length, hammer nuts a rod and washers a type. */
+/** A part is { kind, size, length, pitch, thread, rod, type, section, version, other, lengthOf }. Bolts have a length, hammer nuts a rod and
+ *  washers a type. Profiles have a section like 20x20, a version of it, and a length. `length` is the one of a "bolt" or a "profile", as
+ *  `lengthOf` says, and `other` keeps the last one of the other. */
 export function nameOf(part) {
   if (part.kind === "washer") return `Washer${WASHER[part.type].file}_${part.size}`;
+  if (part.kind === "profile")
+    return `Profile_${[part.section, part.version.replaceAll(".", "").replace(/[ -]/g, "_"), `${part.length}mm`].filter(Boolean).join("_")}`;
   const size = part.pitch === PITCH[part.size] ? part.size : `${part.size}x${part.pitch}`;        // M8, or M8x1 for a fine thread
   const { file, bolt } = KINDS[part.kind];
   return file + (part.kind === "hammer" ? `_${part.rod}` : "") + `_${size}` + (bolt ? `x${part.length}` : "") + THREADS[part.thread];
@@ -78,6 +91,7 @@ export function nameOf(part) {
 
 /** The numbers that belong to a part, for the drawing and the table next to it. */
 export function factsOf(part) {
+  if (part.kind === "profile") return { ...profileOf(part), ...profileOf(part).shape, ...outlineOf(profileOf(part)) };
   const d = parseFloat(part.size.slice(1)), facts = { d, pitch: part.pitch, minor: d - 1.0825 * part.pitch };
   if (part.kind === "hammer") {
     const [, slot, , wide, neck, long, wing, high] = hammerRow(part);
@@ -193,9 +207,14 @@ function plateArea(long, wide, reach) {
 // ---- how a part is built, step by step. The browser and SolidWorks both follow these steps. ----
 
 /** Steps: turn (around the X axis), push (a flat shape along X), cut, turncut, cosmetic and thread. `goal` is the volume and the middle the
- *  part should have after a step, `gone` is how much a step may take away. */
+ *  part should have after a step, `gone` is how much a step may take away. An arc is [middle on the axis, from, to] and clockwise, a bow is
+ *  [middle, from, to] and goes the short way. */
 export function stepsOf(part) {
   if (part.kind === "washer") return washerSteps(part);
+  if (part.kind === "profile") {
+    const { lines, arcs, circles, area } = outlineOf(profileOf(part)), depth = part.length;
+    return [{ do: "push", name: "Profile", depth, lines, arcs: [], bows: arcs, circles, goal: [area * depth, depth / 2] }];
+  }
   const { d, pitch, minor } = factsOf(part);
   const size = pitch === PITCH[part.size] ? part.size : `${part.size}x${pitch.toFixed(2).replace(/0$/, "")}`;       // M8, or M8x1.0
   return KINDS[part.kind].bolt ? boltSteps(part, d, pitch, size) : nutSteps(part, d, pitch, minor, size);
@@ -284,8 +303,10 @@ function washerSteps(part) {
 /** The same steps as lines of text, for the file that SolidWorks works from. */
 export function recipeOf(part) {
   const number = value => String(+value.toFixed(10) || 0), all = (...values) => values.flat(3).map(number).join(" ");
-  const sketch = ({ axis, lines, arcs }) => (axis ? ` axis ${all(axis)}` : "") + lines.map(line => ` line ${all(line)}`).join("")
-    + arcs.map(arc => ` arc ${all(arc)}`).join("");
+  const way = ([c, from, to]) => left({ from, to, c }) ? 1 : -1;                                                 // 1 = counterclockwise
+  const sketch = ({ axis, lines, arcs, bows = [], circles = [] }) => (axis ? ` axis ${all(axis)}` : "")
+    + lines.map(line => ` line ${all(line)}`).join("") + arcs.map(arc => ` arc ${all(arc)}`).join("")
+    + bows.map(bow => ` bow ${all(bow, way(bow))}`).join("") + circles.map(circle => ` circle ${all(circle)}`).join("");
   const rows = stepsOf(part).map(step => {
     const check = step.goal ? ` goal ${all(step.goal)}` : step.gone ? ` gone ${all(step.gone)}` : "";
     const what = {
@@ -303,10 +324,42 @@ export function recipeOf(part) {
 
 // ---- typing what you need ----
 
+const plain = text => text.toLowerCase().replace(/[^a-z0-9]/g, "");
+const WORDS = { light: "l", medium: "m", square: "sq", round: "r", slots: "slot", heavy: "h" };
+
+/** The same for a profile, like "20x40 v-slot 500" or "4040 profile 1.2 m". */
+function understandProfile(words, section) {
+  const found = { kind: "profile" };
+  if (section) {
+    found.section = [section[1], section[2]].map(Number).sort((a, b) => a - b).join("x");
+    words = words.replace(section[0], " ");
+  }
+  words = words.replace(/(?<![\w.])([0-6](?:\.\d+)?)\s*(?:m|met(?:re|er)s?)\b/, (all, metres) => ` ${metres * 1000} `);
+  let rest = words.split(/[\s-]+/).map(word => /^\d+(\.\d+)?$/.test(word) ? word : plain(word)).filter(Boolean).map(word => WORDS[word] ?? word);
+  const names = [...new Set(found.section && versionsOf(found.section).length ? versionsOf(found.section) : PROFILES.map(({ version }) => version))]
+    .filter(Boolean).sort((a, b) => plain(b).length - plain(a).length);
+  for (const name of names) for (let from = 0; from < rest.length && !("version" in found); from++) for (let to = from + 1; to <= rest.length; to++)
+    if (rest.slice(from, to).join("") === plain(name)) {
+      found.version = name;
+      rest = [...rest.slice(0, from), ...rest.slice(to)];
+      break;
+    }
+  const length = rest.find(word => /^\d+(\.\d+)?$/.test(word));
+  if (length) found.length = +length;
+  return found;
+}
+
 /** Understands things like "hex bolt M8 length 25mm fine" or "hammer nut 20 M5". Returns the parts of a part it found. */
 export function understand(text) {
   let words = ` ${text.toLowerCase().replace(/[\u00d7*]/g, "x").replace(/(\d)\s*mm\b/g, "$1 ").replace(/[,;]/g, " ")} `, found = {};
   const take = pattern => { const hit = words.match(pattern); if (hit) words = words.replace(hit[0], " "); return hit; };
+  const listed = hit => hit && PROFILES.some(({ size }) => size === [hit[1], hit[2]].map(Number).sort((a, b) => a - b).join("x"));
+  const section = words.match(/(?<![\w.])(\d{2,3})\s*x\s*(\d{2,3})(?![\w.])/) ?? words.match(/(?<![\w.])(\d\d)(\d\d0?)(?![\w.])/);
+  const named = /\b(alumini?um|alu|profiles?|extrusions?|struts?)\b/, slotted = listed(section) && /\b[tv][ -]?slot\b/.test(words);
+  if (!/\b(hammer|t?-?nuts?|washers?|bolts?|screws?)\b/.test(words) && (named.test(words) || slotted)) {
+    while (take(named));
+    return understandProfile(words, listed(section) || section?.[0].includes("x") ? section : null);
+  }
   if (take(/\bwashers?\b/)) {
     found.kind = "washer";
     found.type = take(/\b(spring|lock|split)\b/) ? "spring" : take(/\b(wide|large|big|fender|penny)\b/) ? "wide" : "normal";
@@ -336,13 +389,16 @@ export function understand(text) {
   return found;
 }
 
-/** The shortest a bolt can be: half as long as it is thick. */
-export const shortestOf = size => Math.max(2, Math.ceil(parseFloat(size.slice(1)) / 2));
-
 /** Turns wishes into a part that exists, and says what it had to change. */
 export function settle(wish, before) {
-  const part = { ...before, ...wish }, notes = [];
+  const part = { ...before, ...wish }, notes = [], long = kind => kind === "profile" ? "profile" : KINDS[kind]?.bolt ? "bolt" : null;
   if (!(part.kind in KINDS)) part.kind = "allen";
+  if (long(part.kind) && part.lengthOf && long(part.kind) !== part.lengthOf) {                 // a bolt's length is nothing for a profile
+    part.length = wish.length ?? before.other;
+    part.other = before.length;
+  }
+  part.lengthOf = long(part.kind) ?? part.lengthOf ?? "bolt";
+  if (part.kind === "profile") return settleProfile(part, wish, notes);
   if (part.kind === "hammer" && !RODS.includes(part.rod)) part.rod = "20";
   if (part.kind === "washer") {
     if (!TYPES.includes(part.type)) part.type = "normal";
@@ -369,12 +425,32 @@ export function settle(wish, before) {
     part.pitch = pitches[0];
   }
   if (!(part.thread in THREADS)) part.thread = "plain";
-  if (KINDS[part.kind].bolt) {
-    const shortest = shortestOf(part.size), length = Math.round(part.length * 100) / 100;
-    part.length = length >= shortest && length <= LONGEST ? length : Math.min(Math.max(length || 20, shortest), LONGEST);
-    if (wish.length !== undefined && part.length !== length)
-      notes.push(`The length has to be between ${shortest} and ${LONGEST} mm, so this is ${part.length} mm.`);
-  }
+  if (KINDS[part.kind].bolt) settleLength(part, wish, notes, 20);
   delete part.fine;
+  return { part, notes };
+}
+
+function settleLength(part, wish, notes, usual) {
+  const { shortest, longest } = lengthsOf(part), length = Math.round(part.length * 100) / 100;
+  part.length = Math.min(Math.max(length || usual, shortest), longest);
+  if (wish.length !== undefined && part.length !== length)
+    notes.push(`The length has to be between ${shortest} and ${longest} mm, so this is ${part.length} mm.`);
+}
+
+function settleProfile(part, wish, notes) {
+  const sizes = sizesOf(part), numbers = size => String(size).split("x").map(Number);
+  part.thread = "plain";
+  if (!sizes.includes(part.section)) {
+    const [a, b] = numbers(part.section), off = size => Math.hypot(numbers(size)[0] - (a || 20), numbers(size)[1] - (b || a || 20));
+    const nearest = sizes.reduce((best, size) => off(size) < off(best) ? size : best);
+    if (wish.section) notes.push(`There is no ${part.section} profile in the list, so this is ${nearest}.`);
+    part.section = nearest;
+  }
+  const versions = versionsOf(part.section);
+  if (!versions.includes(part.version)) {
+    if (wish.version) notes.push(`${part.section} doesn't come as ${part.version}.`);
+    part.version = versions[0];
+  }
+  settleLength(part, wish, notes, 500);
   return { part, notes };
 }
