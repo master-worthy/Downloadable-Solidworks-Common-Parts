@@ -1,6 +1,6 @@
 # Common parts
 
-Bolts and nuts for the IIT Bombay Rocket Team. Pick one, check it on the drawing and download it as STEP or for SolidWorks.
+Bolts, nuts and washers for the IIT Bombay Rocket Team. Pick one, check it on the drawing and download it as STEP or for SolidWorks.
 
 **The page: https://master-worthy.github.io/Downloadable-Solidworks-Common-Parts/**
 
@@ -13,6 +13,9 @@ Bolts and nuts for the IIT Bombay Rocket Team. Pick one, check it on the drawing
 | Button head bolt | ISO 7380-1 | M3 to M16 |
 | Regular nut | ISO 4032 | M1.6 to M20 |
 | Hammer nut for T-slot rods of 20, 30, 40 and 45 mm | none | M3 to M8 |
+| Normal washer | ISO 7089 | M1.6 to M20 |
+| Wide washer | ISO 7093-1 | M3 to M20 |
+| Spring washer, drawn flat like when the bolt is tight | DIN 127 B | M2 to M20 |
 
 Bolts can have any length. M8 and up also come with a fine thread.
 
@@ -36,6 +39,7 @@ it. Hammer nuts have no standard, so measure yours and correct the numbers there
 | --- | --- |
 | `parts.js` | All sizes, and the steps that build every part. Both downloads follow the same steps. |
 | `drawing.js` | The drawing on the page |
+| `view.js` | The 3D view on the page |
 | `engine.js` | Follows the steps in the browser and makes the STEP file |
 | `solidworks.txt` | The `.cmd` file. The page puts the steps of the chosen part into it. |
 | `app.js`, `index.html`, `look/` | The page itself |

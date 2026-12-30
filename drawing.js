@@ -1,17 +1,17 @@
 // The drawing of a part, worked out from the same numbers as the files. Blue sizes can be changed, black ones are fixed by the standard,
 // just like the lines in a SolidWorks sketch.
-import { KINDS, PITCH, boltOutline, factsOf, hexagon, nameOf, nutOutline, plate, tipOf } from "./parts.js";
+import { KINDS, PITCH, boltOutline, factsOf, hexagon, nameOf, plate, slitAt, tipOf } from "./parts.js";
 
-const TEXT = 17, ROOT3 = Math.sqrt(3);
+const TEXT = 16, ROOT3 = Math.sqrt(3);
 const show = value => String(+value.toFixed(2)), longOf = text => text.length * TEXT * 0.62;
 export const threadName = ({ size, pitch }) => pitch === PITCH[size] ? size : `${size} \u00d7 ${pitch}`;
 
-/** Draws in mm. (x, y) lands at ox + x * scale, oy - y * scale on the page. */
-function pen(ox, oy, scale) {
+/** Draws in mm. (x, y) lands at ox + x * scale, oy - y * scale on the page, which is W wide. */
+function pen(ox, oy, scale, W) {
   const out = [], X = x => ox + x * scale, Y = y => oy - y * scale;
   const path = (points, closed) => "M" + points.map(([x, y]) => `${X(x).toFixed(1)} ${Y(y).toFixed(1)}`).join("L") + (closed ? "Z" : "");
   const arrow = (x, y, dx, dy) =>
-    `<path class="arrow" d="M${x} ${y}l${-dx * 9 - dy * 2.8} ${-dy * 9 - dx * 2.8}l${dy * 5.6} ${dx * 5.6}z"/>`;
+    `<path class="arrow" d="M${x} ${y}l${dy * 2.8 - dx * 9} ${-dy * 9 - dx * 2.8}l${-dy * 5.6} ${dx * 5.6}z"/>`;
   const wrap = (edit, label, inside) => edit
     ? `<g class="free" data-edit="${edit}" tabindex="0" role="button" aria-label="${label}">${inside}</g>` : `<g class="size">${inside}</g>`;
   const self = {
@@ -29,11 +29,12 @@ function pen(ox, oy, scale) {
     /** A size from x1 to x2, with its line at the page height `at`. It starts at the heights y1 and y2 on the part. */
     across(x1, x2, y1, y2, at, text, edit, label) {
       if (X(x1) > X(x2)) [x1, x2, y1, y2] = [x2, x1, y2, y1];
-      const a = X(x1), b = X(x2), wide = longOf(text), inside = b - a > wide + 26, way = y => Math.sign(at - Y(y)) || 1;
+      const a = X(x1), b = X(x2), wide = longOf(text), right = b + 22 + wide < W, way = y => Math.sign(at - Y(y)) || 1;
+      const inside = b - a > wide + 26 || (!right && a < wide + 22);       // the text goes to the right or left if it doesn't fit in between
       const ends = [[a, y1], [b, y2]].map(([x, y]) => `<path class="thin" d="M${x} ${Y(y) + way(y) * 4}V${at + way(y) * 6}"/>`).join("");
       const lines = inside ? `<path class="thin" d="M${a} ${at}H${b}"/>${arrow(a, at, -1, 0)}${arrow(b, at, 1, 0)}`
-        : `<path class="thin" d="M${a - 20} ${at}H${b + 14 + wide}"/>${arrow(a, at, 1, 0)}${arrow(b, at, -1, 0)}`;
-      const middle = inside ? (a + b) / 2 : b + 16 + wide / 2;
+        : `<path class="thin" d="M${right ? a - 20 : a - 14 - wide} ${at}H${right ? b + 14 + wide : b + 20}"/>${arrow(a, at, 1, 0)}${arrow(b, at, -1, 0)}`;
+      const middle = inside ? (a + b) / 2 : right ? b + 16 + wide / 2 : a - 16 - wide / 2;
       out.push(wrap(edit, label, `${ends}${lines}<rect class="hit" x="${middle - wide / 2 - 9}" y="${at - 25}" width="${wide + 18}" height="33"/>`
         + `<text x="${middle}" y="${at - 6}" text-anchor="middle">${text}</text>`));
       return self;
@@ -50,12 +51,13 @@ function pen(ox, oy, scale) {
         + `<text x="${x}" y="${y + 6}" text-anchor="${right ? "start" : "end"}">${text}</text>`));
       return self;
     },
-    /** A size with a line that points at a circle */
-    points(x, y, r, text, edit, label) {
-      const k = Math.SQRT1_2, sx = X(x) + r * scale * k, sy = Y(y) - r * scale * k, ex = sx + 34, ey = sy - 34, long = longOf(text);
-      out.push(wrap(edit, label, `<path class="thin" d="M${sx} ${sy}L${ex} ${ey}H${ex + long + 10}"/>`
-        + `<path class="arrow" d="M${sx} ${sy}l8.3 -4.4l-3.9 -3.9z"/><rect class="hit" x="${ex}" y="${ey - 26}" width="${long + 12}" height="34"/>`
-        + `<text x="${ex + 5}" y="${ey - 6}">${text}</text>`));
+    /** A size with a line that points at a circle, from outside the bigger circle `past`. The text goes to the right of that or above it. */
+    points(x, y, r, text, edit, label, past = r, above = false) {
+      const long = longOf(text) + 10, R = past * scale, dx = R * Math.SQRT1_2 + (above ? 8 : 34), dy = above ? -R - 14 : -dx;
+      const far = Math.hypot(dx, dy), sx = X(x) + dx / far * r * scale, sy = Y(y) + dy / far * r * scale, ex = X(x) + dx, ey = Y(y) + dy;
+      out.push(wrap(edit, label, `<path class="thin" d="M${sx} ${sy}L${ex} ${ey}h${above ? -long : long}"/>${arrow(sx, sy, -dx / far, -dy / far)}`
+        + `<rect class="hit" x="${above ? ex - long - 2 : ex}" y="${ey - 26}" width="${long + 2}" height="34"/>`
+        + `<text x="${above ? ex - 5 : ex + 5}" y="${ey - 6}" text-anchor="${above ? "end" : "start"}">${text}</text>`));
       return self;
     }
   };
@@ -83,15 +85,16 @@ function sides(p, wide, a, b, both) {
 
 function bolt(part, W, H) {
   const f = factsOf(part), { d, high, wide, key, deep, run, minor } = f, L = part.length, tip = tipOf(part.pitch), round = part.kind !== "hex";
-  const tall = round ? wide : 2 * wide / ROOT3, stack = W < 560, threaded = part.thread !== "plain";
+  const tall = round ? wide : 2 * wide / ROOT3, threaded = part.thread !== "plain";
   const label = longOf(threadName(part)), top = threaded ? 88 : 58, below = 62, left = 24, right = 34, gap = 68 + label;
-  const scale = stack ? Math.min((W - left - 46 - label) / (high + L), (H - top - 2 * below - 66) / 2 / tall, 16)
-    : Math.min((W - left - gap - right) / (high + L + tall), (H - top - below) / tall, 22);
+  const beside = Math.min((W - left - gap - right) / (high + L + tall), (H - top - below) / tall, 22);
+  const under = Math.min((W - left - 46 - label) / (high + L), (H - top - 2 * below - 66) / 2 / tall, 16);
+  const stack = under > beside, scale = Math.max(under, beside);                                // whichever shows the part bigger
   const long = (high + L) * scale, all = stack ? long + 40 + label : long + gap + tall * scale;
-  const x0 = Math.max(left, (W - all) / 2), y0 = stack ? top + tall * scale / 2 : top + (H - top - below) / 2;
+  const x0 = Math.max(left, (W - all) / 2), y0 = top + (stack ? H - top - 2 * below - 66 - tall * scale : H - top - below) / 2;
 
   // From the side, with the head on the left
-  const p = pen(x0 + high * scale, y0, scale), flip = points => points.map(([x, y]) => [-x, y]);
+  const p = pen(x0 + high * scale, y0, scale, W), flip = points => points.map(([x, y]) => [-x, y]);
   const { points, middle } = boltOutline(part), upper = points.slice(1, -1), n = upper.length;
   if (middle !== null) {                                // the round part of a button head
     const [[x1, r1], [x2, r2]] = upper.slice(-2), R = Math.hypot(x1 - middle, r1), a = Math.atan2(r1, x1 - middle), b = Math.atan2(r2, x2 - middle);
@@ -121,7 +124,7 @@ function bolt(part, W, H) {
   p.along(d / 2, -d / 2, L - tip, L - tip, x0 + long + 28, threadName(part), "size", `Size ${threadName(part)}, change it`);
 
   // From the head's end
-  const e = stack ? pen(W / 2, y0 + tall * scale + below + 66, scale) : pen(x0 + long + gap + tall * scale / 2, y0, scale), r = tall / 2;
+  const e = stack ? pen(W / 2, y0 + tall * scale + below + 66, scale, W) : pen(x0 + long + gap + tall * scale / 2, y0, scale, W), r = tall / 2;
   if (round) {
     const inner = part.kind === "allen" ? wide / 2 - 0.1 * d : f.flat / 2;
     e.circle("edge fill", 0, 0, wide / 2).circle("edge", 0, 0, inner).shape("edge", hexagon(key));
@@ -137,7 +140,7 @@ function nut(part, W, H) {
   const top = 40, below = 66, gap = W < 560 ? 44 : 96, left = 42 + longOf(threadName(part));
   const scale = Math.min((W - gap - left - 24) / (high + tall), (H - top - below) / tall, 15);
   const all = high * scale + gap + tall * scale, x0 = Math.max(left, (W - all) / 2 + 30), y0 = top + (H - top - below) / 2;
-  const p = pen(x0, y0, scale), e = pen(x0 + high * scale + gap + tall * scale / 2, y0, scale);
+  const p = pen(x0, y0, scale, W), e = pen(x0 + high * scale + gap + tall * scale / 2, y0, scale, W);
   p.line("centre", [-9 / scale, 0], [high + 9 / scale, 0]);
   sides(p, wide, 0, high, true);
   for (const y of [hole, -hole]) p.line("hidden", [0, y], [high, y]);
@@ -156,7 +159,7 @@ function hammer(part, W, H) {
   const used = (high + wide) * scale + between, y0 = top + (H - top - below - used) / 2 + (high - wing) * scale, x0 = W / 2, back = wing / 2;
 
   // From the side, with the neck up
-  const p = pen(x0, y0, scale), half = [[neck / 2, high - wing], [neck / 2, 0], [long / 2, 0], [long / 2, -back], [long / 2 - back, -wing]];
+  const p = pen(x0, y0, scale, W), half = [[neck / 2, high - wing], [neck / 2, 0], [long / 2, 0], [long / 2, -back], [long / 2 - back, -wing]];
   p.shape("edge fill", [...half, ...half.map(([x, y]) => [-x, y]).reverse()]);
   for (const x of [hole, -hole]) p.line("hidden", [x, high - wing], [x, -wing]);
   if (!plain) for (const x of [d / 2, -d / 2]) p.line("hidden", [x, high - wing], [x, -wing]);
@@ -166,7 +169,7 @@ function hammer(part, W, H) {
   p.along(high - wing, -wing, neck / 2, long / 2 - back, p.X(long / 2) + 26, show(high));
 
   // Seen from the bolt
-  const e = pen(x0, y0 + (wing + wide / 2) * scale + between, scale);
+  const e = pen(x0, y0 + (wing + wide / 2) * scale + between, scale, W);
   const outline = shape => {                            // the lines and arcs of a plate as one row of points
     const { lines, arcs } = shape, left = [...lines.map(([a, b]) => [a, b]), ...arcs.map(([, a, b]) => {
       const R = Math.hypot(...a), s = Math.atan2(a[1], a[0]), t = Math.atan2(b[1], b[0]), end = t > s ? t - 2 * Math.PI : t;
@@ -184,13 +187,34 @@ function hammer(part, W, H) {
   e.cross(0, 0, wide / 2 + 7 / scale);
   e.across(-long / 2, long / 2, 0, 0, e.Y(-wide / 2) + 40, show(long));
   e.along(wide / 2, -wide / 2, 0.35 * long, long / 2, e.X(long / 2) + 26, show(wide));
-  e.points(0, 0, hole, threadName(part), "size", `Size ${part.size}, change it`);
+  e.points(0, 0, hole, threadName(part), "size", `Size ${part.size}, change it`, Math.max(hole, (wide / 2 - 21 / scale) * Math.SQRT2));
+  return [p, e];
+}
+
+function washer(part, W, H) {
+  const facts = factsOf(part), { hole, wide, high, slit } = facts, r = wide / 2, text = `\u00d8${show(hole)} for ${part.size}`, label = longOf(text) + 42;
+  const left = 34, top = 48, below = 62, gap = W < 560 ? 64 : 92, space = W - left - gap, fit = across => Math.min(across, (H - top - below) / wide, 26);
+  const beside = fit((space - label) / (high + 0.86 * wide)), on = fit((space - 24) / (high + wide)), above = beside < 0.9 * on;
+  const scale = above ? on : beside, all = high * scale + gap + wide * scale + (above ? 0 : label - 0.14 * wide * scale);
+  const x0 = Math.max(left, (W - all) / 2), y0 = top + (H - top - below) / 2;
+  const p = pen(x0, y0, scale, W), e = pen(x0 + high * scale + gap + r * scale, y0, scale, W);
+  p.line("centre", [-9 / scale, 0], [high + 9 / scale, 0]).shape("edge fill", [[0, r], [high, r], [high, -r], [0, -r]]);
+  for (const y of [hole / 2, -hole / 2]) p.line("hidden", [0, y], [high, y]);
+  p.across(0, high, -r, -r, y0 + r * scale + 42, show(high));
+  e.circle("edge fill", 0, 0, r).circle("edge paper", 0, 0, hole / 2);
+  if (slit) {                                           // seen from the bolt, the front edge of the slit
+    const left = -slitAt(0, facts) - slit, right = left + slit, at = (x, radius) => [x, Math.sqrt(radius * radius - x * x)];
+    e.shape("paper", [at(left, hole / 2 - 0.1), at(left, r + 0.1), at(right, r + 0.1), at(right, hole / 2 - 0.1)]);
+    for (const x of [left, right]) e.line("edge", at(x, hole / 2), at(x, r));
+  }
+  e.cross(0, 0, r + 8 / scale).across(-r, r, 0, 0, e.Y(-r) + 42, `\u00d8${show(wide)}`);
+  e.points(0, 0, hole / 2, text, "size", `For ${part.size}, change it`, above ? r : r - 12 / scale, above);
   return [p, e];
 }
 
 /** The drawing as SVG, made for a space of W x H on the page. */
 export function drawingOf(part, W, H) {
-  const views = (KINDS[part.kind].bolt ? bolt : part.kind === "nut" ? nut : hammer)(part, W, H);
+  const views = (KINDS[part.kind].bolt ? bolt : { nut, hammer, washer }[part.kind])(part, W, H);
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="Drawing of ${nameOf(part)}">`
     + views.flatMap(view => view.out).join("") + "</svg>";
 }
@@ -204,6 +228,7 @@ export function iconOf(kind) {
     hex: `<path d="M11 3H22V25H11L9 22V6zM11 8.5H22M11 19.5H22M11 3Q9.6 6 11 8.5Q9 14 11 19.5Q9.6 22 11 25"/><path d="${shank}"/>`,
     button: `<path d="M22 4V24H20Q10 20 10 14Q10 8 20 4z"/><path d="${shank}"/>`,
     nut: `<path d="M${six}z"/><circle cx="29" cy="14" r="6"/>`,
-    hammer: '<path d="M8 11H21V5H37V11H50V18L43 25H15L8 18z"/><path d="M24 5V25M34 5V25" stroke-dasharray="3 2.5"/>' }[kind];
+    hammer: '<path d="M8 11H21V5H37V11H50V18L43 25H15L8 18z"/><path d="M24 5V25M34 5V25" stroke-dasharray="3 2.5"/>',
+    washer: '<circle cx="29" cy="14" r="12.5"/><circle cx="29" cy="14" r="6"/>' }[kind];
   return `<svg viewBox="0 0 58 28" aria-hidden="true">${shape}</svg>`;
 }

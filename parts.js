@@ -32,6 +32,20 @@ const HAMMER = [
   ["40", 8, ["M8"], 10, 8.2, 19.5, 5.5, 8],             // too wide for the slot, so it slides in from the end. The 8 is an estimate.
   ["45", 10, ["M4", "M5", "M6", "M8"], 10, 10, 19.5, 5.5, 8.5]];
 
+// Hole, outside diameter, thickness. A spring washer is drawn flat, the way it is once the bolt is tight.
+const WASHER = {
+  normal: { file: "", standard: "ISO 7089", sizes: {
+    "M1.6": [1.7, 4, 0.3], "M2": [2.2, 5, 0.3], "M2.5": [2.7, 6, 0.5], "M3": [3.2, 7, 0.5], "M4": [4.3, 9, 0.8], "M5": [5.3, 10, 1],
+    "M6": [6.4, 12, 1.6], "M8": [8.4, 16, 1.6], "M10": [10.5, 20, 2], "M12": [13, 24, 2.5], "M14": [15, 28, 2.5], "M16": [17, 30, 3],
+    "M20": [21, 37, 3] } },
+  wide: { file: "_Wide", standard: "ISO 7093-1", sizes: {
+    "M3": [3.2, 9, 0.8], "M4": [4.3, 12, 1], "M5": [5.3, 15, 1], "M6": [6.4, 18, 1.6], "M8": [8.4, 24, 2], "M10": [10.5, 30, 2.5],
+    "M12": [13, 37, 3], "M14": [15, 44, 3], "M16": [17, 50, 3], "M20": [21, 60, 4] } },
+  spring: { file: "_Spring", standard: "DIN 127 B", sizes: {
+    "M2": [2.1, 4.4, 0.5], "M2.5": [2.6, 5.1, 0.6], "M3": [3.1, 6.2, 0.8], "M4": [4.1, 7.6, 0.9], "M5": [5.1, 9.2, 1.2], "M6": [6.1, 11.8, 1.6],
+    "M8": [8.1, 14.8, 2], "M10": [10.2, 18.1, 2.2], "M12": [12.2, 21.1, 2.5], "M14": [14.2, 24.1, 3], "M16": [16.2, 27.4, 3.5],
+    "M20": [20.2, 33.6, 4] } } };
+
 // The lengths shops have
 export const LENGTHS = [2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120, 130, 140, 150,
   160, 180, 200];
@@ -42,17 +56,21 @@ export const KINDS = {
   hex: { label: "Hex bolt", file: "Hex", standard: "ISO 4017", bolt: true, sizes: HEX },
   button: { label: "Button head bolt", file: "Button", standard: "ISO 7380-1", bolt: true, sizes: BUTTON },
   nut: { label: "Regular nut", file: "Nut", standard: "ISO 4032", bolt: false, sizes: NUT },
-  hammer: { label: "Hammer nut", file: "Hammer_Nut", standard: "", bolt: false, sizes: null } };
+  hammer: { label: "Hammer nut", file: "Hammer_Nut", standard: "", bolt: false, sizes: null },
+  washer: { label: "Washer", file: "Washer", standard: "", bolt: false, sizes: null } };
 export const RODS = [...new Set(HAMMER.map(row => row[0]))];
+export const TYPES = Object.keys(WASHER);
 export const THREADS = { plain: "", cosmetic: "_Cosmetic", real: "_Threaded" };
 
 const hammerRow = part => HAMMER.find(([rod, , threads]) => rod === part.rod && threads.includes(part.size));
-export const sizesOf = (kind, rod) => kind === "hammer" ? HAMMER.filter(row => row[0] === rod).flatMap(row => row[2])
-  : Object.keys(KINDS[kind].sizes);
-export const pitchesOf = (kind, size) => [PITCH[size], ...(kind === "hammer" ? [] : FINE[size] ?? [])];
+export const sizesOf = ({ kind, rod, type }) => kind === "hammer" ? HAMMER.filter(row => row[0] === rod).flatMap(row => row[2])
+  : Object.keys((kind === "washer" ? WASHER[type] : KINDS[kind]).sizes);
+export const pitchesOf = (kind, size) => [PITCH[size], ...(kind === "hammer" || kind === "washer" ? [] : FINE[size] ?? [])];
+export const standardOf = part => part.kind === "washer" ? WASHER[part.type].standard : KINDS[part.kind].standard;
 
-/** A part is { kind, size, length, pitch, thread, rod }. Bolts have a length, hammer nuts have a rod. */
+/** A part is { kind, size, length, pitch, thread, rod, type }. Bolts have a length, hammer nuts a rod and washers a type. */
 export function nameOf(part) {
+  if (part.kind === "washer") return `Washer${WASHER[part.type].file}_${part.size}`;
   const size = part.pitch === PITCH[part.size] ? part.size : `${part.size}x${part.pitch}`;        // M8, or M8x1 for a fine thread
   const { file, bolt } = KINDS[part.kind];
   return file + (part.kind === "hammer" ? `_${part.rod}` : "") + `_${size}` + (bolt ? `x${part.length}` : "") + THREADS[part.thread];
@@ -64,6 +82,10 @@ export function factsOf(part) {
   if (part.kind === "hammer") {
     const [, slot, , wide, neck, long, wing, high] = hammerRow(part);
     return { ...facts, slot, wide, neck, long, wing, high };
+  }
+  if (part.kind === "washer") {
+    const [hole, wide, high] = WASHER[part.type].sizes[part.size];
+    return { ...facts, hole, wide, high, slit: part.type === "spring" ? Math.max(0.4, 0.12 * d) : 0 };
   }
   const row = KINDS[part.kind].sizes[part.size];
   if (part.kind === "nut") return { ...facts, wide: row[0], high: row[1] };
@@ -173,6 +195,7 @@ function plateArea(long, wide, reach) {
 /** Steps: turn (around the X axis), push (a flat shape along X), cut, turncut, cosmetic and thread. `goal` is the volume and the middle the
  *  part should have after a step, `gone` is how much a step may take away. */
 export function stepsOf(part) {
+  if (part.kind === "washer") return washerSteps(part);
   const { d, pitch, minor } = factsOf(part);
   const size = pitch === PITCH[part.size] ? part.size : `${part.size}x${pitch.toFixed(2).replace(/0$/, "")}`;       // M8, or M8x1.0
   return KINDS[part.kind].bolt ? boltSteps(part, d, pitch, size) : nutSteps(part, d, pitch, minor, size);
@@ -239,6 +262,25 @@ function nutSteps(part, d, pitch, minor, size) {
   return steps;
 }
 
+/** Where the slit of a spring washer starts, at this x. It goes through at a slant. */
+export const slitAt = (x, { high, slit }) => (x + high / 2) * Math.tan(Math.PI / 9) - slit / 2;
+
+function washerSteps(part) {
+  const facts = factsOf(part), { hole, wide, high, slit } = facts, ring = [[-high, hole / 2], [-high, wide / 2], [0, wide / 2], [0, hole / 2]];
+  const volume = Math.PI / 4 * (wide ** 2 - hole ** 2) * high, middle = -high / 2;
+  const steps = [{ do: "turn", name: "Washer", axis: [-high, 0], lines: loop(ring), arcs: [], goal: [volume, middle] }];
+  if (slit) {
+    const beyond = 1, across = z => Math.sqrt((wide / 2) ** 2 - z * z) - Math.sqrt((hole / 2) ** 2 - z * z), [from, to] = [-high - beyond, beyond];
+    let gone = 0;
+    for (let n = 0; n < 40; n++) for (let k = 0; k < 40; k++)
+      gone += across(slitAt(-high * (n + 0.5) / 40, facts) + slit * (k + 0.5) / 40) * high * slit / 1600;
+    const corners = [[from, slitAt(from, facts)], [to, slitAt(to, facts)], [to, slitAt(to, facts) + slit], [from, slitAt(from, facts) + slit]];
+    steps.push({ do: "cut", name: "Slit", plane: "top", outside: false, toward: 1, from: 0, lines: loop(corners), arcs: [],
+      goal: [volume - gone, middle] });
+  }
+  return steps;
+}
+
 /** The same steps as lines of text, for the file that SolidWorks works from. */
 export function recipeOf(part) {
   const number = value => String(+value.toFixed(10) || 0), all = (...values) => values.flat(3).map(number).join(" ");
@@ -265,7 +307,10 @@ export function recipeOf(part) {
 export function understand(text) {
   let words = ` ${text.toLowerCase().replace(/[\u00d7*]/g, "x").replace(/(\d)\s*mm\b/g, "$1 ").replace(/[,;]/g, " ")} `, found = {};
   const take = pattern => { const hit = words.match(pattern); if (hit) words = words.replace(hit[0], " "); return hit; };
-  if (take(/\b(hammer|t[ -]?slot|t[ -]?nuts?)\b/)) found.kind = "hammer";
+  if (take(/\bwashers?\b/)) {
+    found.kind = "washer";
+    found.type = take(/\b(spring|lock|split)\b/) ? "spring" : take(/\b(wide|large|big|fender|penny)\b/) ? "wide" : "normal";
+  } else if (take(/\b(hammer|t[ -]?slot|t[ -]?nuts?)\b/)) found.kind = "hammer";
   else if (/\bnuts?\b/.test(words)) found.kind = "nut";
   else if (take(/\b(button|dome)\b/)) found.kind = "button";
   else if (take(/\b(allen|socket|cap|shcs)\b/)) found.kind = "allen";
@@ -284,7 +329,7 @@ export function understand(text) {
   const numbers = size ? size[2].split("x").slice(1).map(Number) : [];
   const alone = [...words.matchAll(/(?<![\w.])(\d+(?:\.\d+)?)(?![\w.])/g)].map(hit => +hit[1]);
   if (size || alone.length) found.size = `M${size ? +size[1] : alone.shift()}`;
-  const nut = found.kind === "nut" || found.kind === "hammer", fits = pitch => (FINE[found.size] ?? []).concat(PITCH[found.size]).includes(pitch);
+  const nut = ["nut", "hammer", "washer"].includes(found.kind), fits = pitch => (FINE[found.size] ?? []).concat(PITCH[found.size]).includes(pitch);
   if (numbers.length > 1 || (numbers.length && (nut || (alone.length && fits(numbers[0]))))) found.pitch = numbers.shift();     // M8x1x25
   const length = numbers[0] ?? alone[0];
   if (length !== undefined && !nut) found.length = length;
@@ -299,11 +344,16 @@ export function settle(wish, before) {
   const part = { ...before, ...wish }, notes = [];
   if (!(part.kind in KINDS)) part.kind = "allen";
   if (part.kind === "hammer" && !RODS.includes(part.rod)) part.rod = "20";
-  const sizes = sizesOf(part.kind, part.rod);
+  if (part.kind === "washer") {
+    if (!TYPES.includes(part.type)) part.type = "normal";
+    part.thread = "plain";
+  }
+  const sizes = sizesOf(part);
   if (!sizes.includes(part.size)) {
     const wanted = parseFloat(String(part.size).slice(1)) || 6, off = size => Math.abs(parseFloat(size.slice(1)) - wanted);
     const nearest = sizes.reduce((best, size) => off(size) < off(best) ? size : best);
-    const what = `${KINDS[part.kind].label}s${part.kind === "hammer" ? ` for ${part.rod} mm rods` : ""}`;
+    const what = part.kind === "washer" ? `${part.type[0].toUpperCase()}${part.type.slice(1)} washers`
+      : `${KINDS[part.kind].label}s${part.kind === "hammer" ? ` for ${part.rod} mm rods` : ""}`;
     if (wish.size) notes.push(`${what} don't come in ${part.size}, so this is ${nearest}.`);
     part.size = nearest;
   }
