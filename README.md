@@ -40,5 +40,3 @@ it. Hammer nuts have no standard, so measure yours and correct the numbers there
 | `solidworks.txt` | The `.cmd` file. The page puts the steps of the chosen part into it. |
 | `app.js`, `index.html`, `look/` | The page itself |
 | `engine/` | The CAD engine for the browser, not written by the team |
-
-To try it on your own PC, run `py -m http.server` in this folder and open http://localhost:8000.

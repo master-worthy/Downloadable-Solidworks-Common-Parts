@@ -103,6 +103,13 @@ public static class Maker
         string name = rows[0].Split(' ')[1], path = Path.Combine(folder, name + ".SLDPRT");
         if (File.Exists(path)) throw new Problem(name + ".SLDPRT is already in this folder, so nothing was made.");
         app = SolidWorks();
+        for (Com open = app.Get("GetFirstDocument"); open != null; open = open.Get("GetNext"))       // it can't have two with one name
+        {
+            string other = open.Text("GetPathName");
+            if (String.Equals(Path.GetFileName(other), name + ".SLDPRT", StringComparison.OrdinalIgnoreCase))
+                throw new Problem(name + ".SLDPRT is already open in SolidWorks. It is saved in " + Path.GetDirectoryName(other)
+                    + ". To make it again, close it there first.");
+        }
         Console.WriteLine("  Building " + name + " ...");
         part = app.Get("NewDocument", Template(), 0, 0.0, 0.0);
         if (part == null) throw new Problem("SolidWorks could not start a new part");
@@ -131,8 +138,8 @@ public static class Maker
             if (thread)
             {
                 string step = Path.ChangeExtension(path, ".step");
-                Save(step);
-                Console.WriteLine("  Saved " + step);
+                try { Save(step); Console.WriteLine("  Saved " + step); }
+                catch (Problem) { Console.WriteLine("  The STEP file didn't work, but the SolidWorks part is fine."); }
             }
         }
         finally { if (!finished) try { app.Ask("CloseDoc", part.Text("GetTitle")); } catch (Problem) { } }
