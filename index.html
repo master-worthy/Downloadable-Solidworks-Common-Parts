@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IITBRT Common Parts</title>
+<meta name="description" content="Bolts and nuts for the IIT Bombay Rocket Team. Pick one, check it on the drawing and download it as STEP or for SolidWorks.">
+<link rel="icon" href="look/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="look/style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <img src="look/logo.png" alt="IITB Rocket Team" width="118" height="70">
+  <div>
+    <h1>Common parts</h1>
+    <p>Pick a bolt or nut, check it on the drawing, then download it as STEP or for SolidWorks.</p>
+  </div>
+</header>
+
+<main>
+  <form id="choose" autocomplete="off">
+    <div class="field">
+      <label for="say">Type what you need</label>
+      <input id="say" type="text" placeholder="hex bolt M8 length 25 mm" spellcheck="false" autocapitalize="off">
+      <p id="note" role="status"></p>
+    </div>
+    <fieldset id="kinds"><legend>Part</legend><div></div></fieldset>
+    <fieldset id="rods"><legend>T-slot rod</legend><div class="row"></div></fieldset>
+    <fieldset id="sizes"><legend>Size</legend><div class="row"></div></fieldset>
+    <div class="field" id="lengths">
+      <label for="length">Length under the head, in mm</label>
+      <div class="row"><input id="length" type="text" inputmode="decimal"><span id="usual" class="row"></span></div>
+      <p id="odd" role="status"></p>
+    </div>
+    <fieldset id="pitches"><legend>Thread</legend><div></div></fieldset>
+    <fieldset id="threads"><legend>Thread in the model</legend><div></div></fieldset>
+  </form>
+
+  <section id="sheet" aria-label="Drawing and downloads">
+    <div class="frame">
+      <div id="drawing"></div>
+      <p id="key"><b>Blue</b> sizes are yours to change. Black ones are fixed.</p>
+      <div id="block">
+        <div class="name"><h2 id="name"></h2><dl id="facts"></dl></div>
+        <div class="get">
+          <button id="step" type="button">Download STEP</button>
+          <p id="step-text"></p>
+        </div>
+        <div class="get" hidden>
+          <button id="solidworks" type="button">Download for SolidWorks</button>
+          <p id="solidworks-text"></p>
+        </div>
+      </div>
+    </div>
+    <div id="next" hidden tabindex="-1"></div>
+  </section>
+</main>
+
+<footer>
+  <p><b>Working on a shared assembly?</b> Save the part in the team folder first. If everyone uses the one in their own Downloads, the
+    assembly can't find it on another PC.</p>
+  <p>Is a size wrong or missing? All sizes are in <a href="https://github.com/master-worthy/Downloadable-Solidworks-Common-Parts/blob/main/parts.js">one
+    file on GitHub</a>.</p>
+</footer>
+<noscript><p>This page needs JavaScript, because it makes the files in your browser.</p></noscript>
+</body>
+</html>

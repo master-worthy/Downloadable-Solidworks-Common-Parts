@@ -1,0 +1,175 @@
+// The page: what you pick, the drawing, and the two downloads.
+import { KINDS, LENGTHS, PITCH, RODS, factsOf, nameOf, pitchesOf, recipeOf, settle, sizesOf, understand } from "./parts.js";
+import { drawingOf, iconOf, threadName } from "./drawing.js";
+
+const $ = id => document.getElementById(id);
+const START = { kind: "hex", rod: "20", size: "M8", length: 25, pitch: 1.25, thread: "plain" };
+let part = settle(understand(decodeURIComponent(location.hash.slice(1)).replaceAll("_", " ")), START).part;
+
+// ---- the choices ----
+
+const MODEL = [["plain", "None", "Light. Take this one for assemblies."], ["cosmetic", "Cosmetic", "Shows the thread in drawings."],
+  ["real", "Real", "Cut into the metal. Heavy, for pictures and 3D printing."]];
+
+function choice(group, value, text, now, style = "chip") {
+  const chosen = String(value) === String(now) ? " checked" : "";
+  return `<label class="pick ${style}"><input type="radio" name="${group}" value="${value}"${chosen}><span>${text}</span></label>`;
+}
+
+/** Writes a group of choices again, and keeps the cursor where it was. */
+function fill(id, html) {
+  const box = $(id).querySelector("div"), here = box.contains(document.activeElement) ? document.activeElement.value : null;
+  if (box.innerHTML === html) return;
+  box.innerHTML = html;
+  if (here !== null) [...box.querySelectorAll("input")].find(input => input.value === here)?.focus();
+}
+
+function show() {
+  const { bolt } = KINDS[part.kind], hammer = part.kind === "hammer";
+  fill("kinds", Object.entries(KINDS).map(([kind, { label }]) => choice("kind", kind, `${iconOf(kind)}<span>${label}</span>`, part.kind, "line")).join(""));
+  $("rods").hidden = !hammer;
+  fill("rods", RODS.map(rod => choice("rod", rod, `${rod} mm`, part.rod)).join(""));
+  fill("sizes", sizesOf(part.kind, part.rod).map(size => choice("size", size, size, part.size)).join(""));
+  $("lengths").hidden = !bolt;
+  if (bolt) showLength();
+  const pitches = pitchesOf(part.kind, part.size);
+  fill("pitches", pitches.map(pitch => choice("pitch", pitch, `${part.size} \u00d7 ${pitch} ${pitch === PITCH[part.size] ? "<small>coarse, the normal one</small>"
+    : "<small>fine</small>"}`, part.pitch, "line plain")).join(""));
+  fill("threads", MODEL.map(([value, name, text]) => choice("thread", value, `${name} <small>${text}</small>`, part.thread, "line plain")).join(""));
+
+  const name = nameOf(part);
+  $("name").textContent = name;
+  $("facts").innerHTML = facts().map(([what, value]) => `<dt>${what}</dt><dd>${value}</dd>`).join("");
+  showDownloads(name);
+  draw();
+  history.replaceState(null, "", `#${name}`);
+}
+
+function showLength() {
+  const field = $("length");
+  if (document.activeElement !== field) field.value = part.length;
+  const near = LENGTHS.reduce((best, length, n) => Math.abs(length - part.length) < Math.abs(LENGTHS[best] - part.length) ? n : best, 0);
+  const smallest = LENGTHS.findIndex(length => length >= parseFloat(part.size.slice(1)));
+  const from = Math.max(smallest, Math.min(near - 2, LENGTHS.length - 5));
+  $("usual").innerHTML = LENGTHS.slice(from, from + 5).map(length => choice("usual", length, length, part.length)).join("");
+  const under = LENGTHS.filter(length => length < part.length).at(-1), over = LENGTHS.find(length => length > part.length);
+  const nearest = [under, over].filter(Boolean).join(" and ");
+  $("odd").textContent = LENGTHS.includes(part.length) ? "" : `Shops don't usually have ${part.length} mm. The nearest are ${nearest} mm.`;
+}
+
+function facts() {
+  const f = factsOf(part), rows = [["Thread", `${part.size} \u00d7 ${part.pitch}, ${part.pitch === PITCH[part.size] ? "coarse" : "fine"}`]];
+  if (part.kind === "hammer") return [["Fits", `${part.rod} mm rods with a ${f.slot} mm slot`], ...rows, ["Standard", "none, so measure yours"]];
+  if (part.kind === "nut") return [["Standard", KINDS.nut.standard], ...rows, ["Spanner", `${f.wide} mm`]];
+  return [["Standard", KINDS[part.kind].standard], ...rows, f.key ? ["Key", `${f.key} mm, ${f.deep} mm deep`] : ["Spanner", `${f.wide} mm`]];
+}
+
+/** Takes a wish over and says what had to change. */
+function wish(wishes, note = "") {
+  const { part: settled, notes } = settle(wishes, part);
+  part = settled;
+  $("note").textContent = notes.join(" ") || note;
+  $("next").hidden = true;
+  show();
+}
+
+$("choose").addEventListener("submit", event => event.preventDefault());
+$("choose").addEventListener("change", ({ target: { name, value } }) => {
+  if (name === "kind" || name === "rod") wish({ [name]: value });
+  if (name === "size") wish({ size: value, fine: part.pitch !== PITCH[part.size] && pitchesOf(part.kind, value).length > 1 });
+  if (name === "pitch") wish({ pitch: +value });
+  if (name === "thread") wish({ thread: value });
+  if (name === "usual") { $("length").value = value; wish({ length: +value }); }
+});
+$("length").addEventListener("input", () => {
+  const length = parseFloat($("length").value.replace(",", "."));
+  if (length > 0) wish({ length });
+});
+$("length").addEventListener("blur", () => { $("length").value = part.length; });
+$("say").addEventListener("input", () => {
+  const wishes = understand($("say").value);
+  if (Object.keys(wishes).length) wish(wishes);
+  else $("note").textContent = $("say").value.trim() ? "Try something like: hex M8x25, or hammer nut 20 M5" : "";
+});
+window.addEventListener("hashchange", () => wish(understand(decodeURIComponent(location.hash.slice(1)).replaceAll("_", " "))));
+
+// ---- the drawing ----
+
+function draw() {
+  const wide = Math.floor($("drawing").clientWidth);
+  if (wide) $("drawing").innerHTML = drawingOf(part, wide, wide < 560 ? 470 : Math.round(Math.min(430, Math.max(330, wide * 0.5))));
+}
+new ResizeObserver(draw).observe($("drawing"));
+
+/** A blue size on the drawing leads to its place in the list. */
+function edit(event) {
+  const what = event.target.closest?.("[data-edit]")?.dataset.edit;
+  if (!what || (event.type === "keydown" && event.key !== "Enter" && event.key !== " ")) return;
+  event.preventDefault();
+  if (what === "length") $("length").select();
+  const field = what === "length" ? $("length") : $("sizes").querySelector(":checked");
+  field.focus();
+  field.closest("fieldset, .field").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+$("drawing").addEventListener("click", edit);
+$("drawing").addEventListener("keydown", edit);
+
+// ---- downloads ----
+
+function save(name, content, type) {
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([content], { type })), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+function showDownloads(name) {
+  const real = part.thread === "real";
+  $("step").setAttribute("aria-disabled", real);
+  $("step-text").textContent = real ? "The browser can't cut a real thread. The SolidWorks file also saves a STEP with the thread in it."
+    : part.thread === "cosmetic" ? "Opens in any CAD program. STEP has no cosmetic threads, so this one comes plain."
+      : "Made right here in your browser. Opens in any CAD program.";
+  $("solidworks-text").textContent = `A small file. Double-click it, and your own SolidWorks builds ${name}.SLDPRT next to it.`;
+}
+
+const worker = new Worker(new URL("./engine.js", import.meta.url), { type: "module" }), waiting = new Map();
+let count = 0;
+worker.onmessage = ({ data }) => { waiting.get(data.id)?.(data); waiting.delete(data.id); };
+worker.onerror = () => { for (const done of waiting.values()) done({ problem: "this browser is too old for it" }); waiting.clear(); };
+const engine = wanted => new Promise(done => { waiting.set(++count, done); worker.postMessage({ id: count, part: wanted }); });
+addEventListener("load", () => setTimeout(() => engine(null), 300));                          // loads ahead, so the first download is quick
+
+$("step").addEventListener("click", async () => {
+  const button = $("step");
+  if (button.getAttribute("aria-disabled") === "true" || button.classList.contains("busy")) return;
+  button.classList.add("busy");
+  button.textContent = "Making the STEP file";
+  const { name, bytes, problem } = await engine(part);
+  button.classList.remove("busy");
+  button.textContent = "Download STEP";
+  if (problem) $("step-text").textContent = `That didn't work: ${problem}. Reload the page and try again.`;
+  else save(`${name}.step`, bytes, "model/step");
+});
+
+$("solidworks").addEventListener("click", async () => {
+  const name = nameOf(part), next = $("next");
+  try {
+    const answer = await fetch(new URL("./solidworks.txt", import.meta.url));
+    if (!answer.ok) throw new Error(answer.status);
+    const text = (await answer.text()).replaceAll("PART_NAME", name).replace("PART_STEPS", () => recipeOf(part));
+    save(`${name}.cmd`, text.replace(/\r?\n/g, "\r\n"), "application/octet-stream");
+  } catch (problem) {
+    $("solidworks-text").textContent = `That didn't work (${problem.message}). Check your internet connection and try again.`;
+    return;
+  }
+  next.innerHTML = `<h3>${name}.cmd is in your downloads</h3><ol>
+    <li>Double-click it.</li>
+    <li>If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</li>
+    <li>SolidWorks builds the part and saves <b>${name}.SLDPRT</b> in the same folder.</li></ol>
+    <p>Does Windows refuse to open it at all? Then Smart App Control is on. ${part.thread === "real" ? "Ask a teammate with SolidWorks to run it for you."
+    : "Download the STEP instead and open that in SolidWorks. File &gt; Save As turns it into a part."}</p>`;
+  next.hidden = false;
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: "nearest" });
+});
+
+show();
