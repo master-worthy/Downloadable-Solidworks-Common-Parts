@@ -134,6 +134,7 @@ footer > * { pointer-events: auto; }
 .options { display: flex; }
 .options .pick { flex: 1 1 auto; margin-left: -1px; }
 .options .pick span { padding: 7px 6px 8px; border: 1px solid var(--line); font-size: 14.5px; color: #000; white-space: nowrap; }
+.options small { display: block; font-size: 12px; font-weight: 400; opacity: .75; }
 .options .pick:hover span { background: #eef0f2; }
 .options .pick input:checked + span { background: #000; border-color: #000; color: #fff; }
 

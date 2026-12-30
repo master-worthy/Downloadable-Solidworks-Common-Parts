@@ -35,7 +35,7 @@ function show() {
   if (document.activeElement !== $("say")) write();
   $("facts").textContent = facts();
   $("rods").hidden = kind !== "hammer";
-  fill("rods", RODS.map(rod => choice("rod", rod, rod, part.rod)).join(""));
+  fill("rods", RODS.map(({ rod, slot }) => choice("rod", rod, `${rod.slice(0, 2)}<small>slot ${slot}</small>`, part.rod)).join(""));
   $("types").hidden = !washer;
   fill("types", TYPES.map(type => choice("type", type, upper(type), part.type)).join(""));
   showSizes(profile);
@@ -102,7 +102,7 @@ function facts() {
       : `${holes > 1 ? `${holes} holes` : "Hole"} \u00d8${f.hole}${f.screw ? ` for ${f.screw}` : ""}. `;
     return `${f.weight} kg per metre, so this one weighs ${+(f.weight * length / 1000).toPrecision(2)} kg. ${hole}Page ${f.page} in the catalogue.`;
   }
-  if (kind === "hammer") return `For ${f.slot} mm slots. There is no standard for these, so measure one of yours.`;
+  if (kind === "hammer") return `The usual size for ${f.slot} mm slots, pitch ${pitch} mm. Makers differ by a few tenths.`;
   if (kind === "washer") return `${standardOf(part)}, for ${size} bolts${type === "spring" ? ". Drawn flat, the way it is when it's tight." : ""}`;
   return `${standardOf(part)}, pitch ${pitch} mm, for a ${f.key ? `${f.key} mm Allen key` : `${f.wide} mm spanner`}`;
 }

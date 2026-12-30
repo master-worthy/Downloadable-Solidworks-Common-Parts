@@ -24,13 +24,13 @@ const BUTTON = {
 const NUT = {
   "M1.6": [3.2, 1.3], "M2": [4, 1.6], "M2.5": [5, 2], "M3": [5.5, 2.4], "M4": [7, 3.2], "M5": [8, 4.7], "M6": [10, 5.2], "M8": [13, 6.8],
   "M10": [16, 8.4], "M12": [18, 10.8], "M14": [21, 12.8], "M16": [24, 14.8], "M20": [30, 18] };
-// Hammer nuts have no standard and makers differ by a few tenths, so check one of yours with a caliper.
+// Hammer nuts have no ISO or DIN standard. These are the usual sizes for slots of 6, 8 and 10 mm, and makers differ by a few tenths.
 // Rod, slot, threads, width of the nut, width of the neck, length over the wings, thickness of the wings, total height
 const HAMMER = [
   ["20", 6, ["M3", "M4", "M5"], 6, 6, 10, 3.5, 5],
   ["30", 8, ["M3", "M4", "M5", "M6"], 8, 8, 16, 5, 6.5],
-  ["40", 8, ["M4", "M5", "M6"], 8, 8, 19.5, 5, 7.5],
-  ["40", 8, ["M8"], 10, 8.2, 19.5, 5.5, 8],             // too wide for the slot, so it slides in from the end. The 8 is an estimate.
+  ["40", 10, ["M4", "M5", "M6", "M8"], 10, 10, 19.5, 5.5, 8.5],
+  ["40 slot 8", 8, ["M4", "M5", "M6"], 8, 8, 19.5, 5, 7.5],                                      // 40 mm rods are sold with both slots
   ["45", 10, ["M4", "M5", "M6", "M8"], 10, 10, 19.5, 5.5, 8.5]];
 
 // Hole, outside diameter, thickness. A spring washer is drawn flat, the way it is once the bolt is tight.
@@ -60,7 +60,7 @@ export const KINDS = {
   hammer: { label: "Hammer nut", file: "Hammer_Nut", standard: "", bolt: false, sizes: null },
   washer: { label: "Washer", file: "Washer", standard: "", bolt: false, sizes: null },
   profile: { label: "Aluminium profile", file: "Profile", standard: "", bolt: false, sizes: null } };
-export const RODS = [...new Set(HAMMER.map(row => row[0]))];
+export const RODS = HAMMER.map(([rod, slot]) => ({ rod, slot }));
 export const TYPES = Object.keys(WASHER);
 export const THREADS = { plain: "", cosmetic: "_Cosmetic", real: "_Threaded" };
 
@@ -86,7 +86,7 @@ export function nameOf(part) {
     return `Profile_${[part.section, part.version.replaceAll(".", "").replace(/[ -]/g, "_"), `${part.length}mm`].filter(Boolean).join("_")}`;
   const size = part.pitch === PITCH[part.size] ? part.size : `${part.size}x${part.pitch}`;        // M8, or M8x1 for a fine thread
   const { file, bolt } = KINDS[part.kind];
-  return file + (part.kind === "hammer" ? `_${part.rod}` : "") + `_${size}` + (bolt ? `x${part.length}` : "") + THREADS[part.thread];
+  return file + (part.kind === "hammer" ? `_${part.rod.replace(" slot ", "_Slot_")}` : "") + `_${size}` + (bolt ? `x${part.length}` : "") + THREADS[part.thread];
 }
 
 export const threadName = ({ size, pitch }) => pitch === PITCH[size] ? size : `${size} \u00d7 ${pitch}`;
@@ -386,8 +386,10 @@ export function understand(text) {
   else if (take(/\bcoarse\b/)) found.fine = false;
 
   if (found.kind === "hammer") {
+    const slot = take(/\bslot\s*(6|8|10)\b/) ?? take(/(?<![\w.])(6|8|10)\s*slot\b/);
     const rod = take(/(?<![\w.])(20|30|40|45)(?:\s*x?\s*\1)?(?:\s*series)?(?![\d.])/);
-    if (rod) found.rod = rod[1];
+    if (rod) found.rod = rod[1] === "40" && slot?.[1] === "8" ? "40 slot 8" : rod[1];
+    else if (slot) found.rod = { 6: "20", 8: "30", 10: "40" }[slot[1]];
   }
   const size = take(/(?<![\w.])m\s?(\d+(?:\.\d+)?)((?:\s*x\s*\d+(?:\.\d+)?)*)/) ?? take(/(?<![\w.])(\d+(?:\.\d+)?)((?:\s*x\s*\d+(?:\.\d+)?)+)/);
   const numbers = size ? size[2].split("x").slice(1).map(Number) : [];
@@ -410,7 +412,9 @@ export function settle(wish, before) {
   }
   part.lengthOf = long(part.kind) ?? part.lengthOf ?? "bolt";
   if (part.kind === "profile") return settleProfile(part, wish, notes);
-  if (part.kind === "hammer" && !RODS.includes(part.rod)) part.rod = "20";
+  if (part.kind === "hammer" && !RODS.some(({ rod }) => rod === part.rod)) part.rod = "20";
+  if (part.kind === "hammer" && wish.size && !wish.rod && !hammerRow(part))                    // M8 without a rod: one that has M8
+    part.rod = HAMMER.find(([, , threads]) => threads.includes(part.size))?.[0] ?? part.rod;
   if (part.kind === "washer") {
     if (!TYPES.includes(part.type)) part.type = "normal";
     part.thread = "plain";
@@ -419,9 +423,9 @@ export function settle(wish, before) {
   if (!sizes.includes(part.size)) {
     const wanted = parseFloat(String(part.size).slice(1)) || 6, off = size => Math.abs(parseFloat(size.slice(1)) - wanted);
     const nearest = sizes.reduce((best, size) => off(size) < off(best) ? size : best);
-    const what = part.kind === "washer" ? `${part.type[0].toUpperCase()}${part.type.slice(1)} washers`
-      : `${KINDS[part.kind].label}s${part.kind === "hammer" ? ` for ${part.rod} mm rods` : ""}`;
-    if (wish.size) notes.push(`${what} don't come in ${part.size}, so this is ${nearest}.`);
+    const what = part.kind === "washer" ? `${part.type} washers` : KINDS[part.kind].label.toLowerCase().replace("allen", "Allen") + "s";
+    const rod = part.kind === "hammer" ? ` for ${part.rod.replace(" slot 8", "")} mm rods${part.rod.includes("slot") ? " with an 8 mm slot" : ""}` : "";
+    if (wish.size) notes.push(`There are no ${what} in ${part.size}${rod} here, so this is ${nearest}.`);
     part.size = nearest;
   }
   const pitches = pitchesOf(part.kind, part.size);

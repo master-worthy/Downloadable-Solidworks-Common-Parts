@@ -12,7 +12,7 @@ Bolts, nuts, washers and aluminium profiles for the IIT Bombay Rocket Team. Pick
 | Hex bolt | ISO 4017 | M1.6 to M20 |
 | Button head bolt | ISO 7380-1 | M3 to M16 |
 | Regular nut | ISO 4032 | M1.6 to M20 |
-| Hammer nut for T-slot rods of 20, 30, 40 and 45 mm | none | M3 to M8 |
+| Hammer nut for T-slot rods of 20, 30, 40 and 45 mm | the usual sizes for slots of 6, 8 and 10 mm | M3 to M8 |
 | Normal washer | ISO 7089 | M1.6 to M20 |
 | Wide washer | ISO 7093-1 | M3 to M20 |
 | Spring washer, drawn flat like when the bolt is tight | DIN 127 B | M2 to M20 |
@@ -33,7 +33,7 @@ all. Use the STEP file then.
 ## Changing a size
 
 All sizes are at the top of [`parts.js`](parts.js). Click the pencil on GitHub, change the number and commit. A minute later both downloads use
-it. Hammer nuts have no standard, so measure yours and correct the numbers there.
+it. Hammer nuts have no ISO or DIN standard. Their numbers are the usual ones for slots of 6, 8 and 10 mm, and makers differ by a few tenths.
 
 The profiles are in [`profiles.js`](profiles.js). Their outside size, slot, lip, hole and weight are from the catalogue. It doesn't say how wide
 and deep the slots are inside, so those are the usual sizes for slots of 6, 8 and 10 mm, and the walls are set so that the weight per metre is
