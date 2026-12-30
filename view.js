@@ -281,7 +281,8 @@ export function viewOn(canvas, marks, room) {
       return [cx + x * scale, cy - y * scale];
     };
     marks.style.fontSize = `${font}px`;
-    marks.innerHTML = part.marks.filter(({ only }) => !only || only === pose).map(mark => drawn(mark, { put, turn, scale, font, W })).join("");
+    const wanted = part.marks({ right: turn[0], toward: turn[2] }).filter(({ only }) => !only || only === pose);
+    marks.innerHTML = wanted.map(mark => drawn(mark, { put, turn, scale, font, W })).join("");
   }
 
   canvas.addEventListener("pointerdown", event => { held = [event.clientX, event.clientY]; canvas.setPointerCapture(event.pointerId); });
