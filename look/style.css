@@ -12,10 +12,11 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { height: 100%; }
-body {
-  margin: 0; height: 100%; min-height: 640px; display: grid; grid-template-columns: minmax(0, 1fr) clamp(390px, 30vw, 500px); color: var(--ink);
-  background: #fff; font: 15px/1.4 "Barlow", "Segoe UI", system-ui, sans-serif;
+body { margin: 0; color: var(--ink); background: #fff; font: 15px/1.4 "Barlow", "Segoe UI", system-ui, sans-serif; }
+/* Fills the window by itself, because browser extensions put their own things into the body and would push it up */
+main {
+  position: absolute; inset: 0; min-height: 640px; display: grid; background: #fff;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(390px, 30vw, 500px);
 }
 h1, h3, p, ol { margin: 0; padding: 0; }
 a { color: inherit; text-underline-offset: 3px; }
@@ -181,7 +182,7 @@ footer > * { pointer-events: auto; }
 #next button {
   position: absolute; right: 18px; top: 16px; width: 42px; height: 42px; border: 0; background: none; color: #fff; font-size: 30px; line-height: 1;
 }
-noscript p { padding: 24px; }
+noscript p { position: fixed; z-index: 9; left: 0; right: 0; top: 0; padding: 24px; background: #000; color: #fff; }
 
 @media (prefers-reduced-motion: reduce) { #next, #wait { animation: none; } }
 @media (max-width: 1240px) {
@@ -202,6 +203,6 @@ noscript p { padding: 24px; }
   .number input { height: 38px; }
 }
 @media (max-width: 800px) {
-  body { display: block; height: auto; }
+  main { position: static; display: block; }
   #stage { height: 460px; }
 }
