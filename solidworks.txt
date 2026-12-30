@@ -1,0 +1,500 @@
+@echo off
+rem  PART_NAME
+rem
+rem  Double-click this file. Your own SolidWorks builds the part and saves it in the same folder as this file.
+rem  It comes from https://master-worthy.github.io/Downloadable-Solidworks-Common-Parts/ and downloads nothing itself.
+title PART_NAME
+setlocal
+set "PART_FILE=%~f0"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "$text = Get-Content -LiteralPath $env:PART_FILE -Raw; Invoke-Expression $text.Substring($text.LastIndexOf('# ---- PowerShell ----'))"
+if errorlevel 1 pause
+exit /b
+
+# ---- PowerShell ----
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    Write-Host ''
+    Write-Host '  Windows on this PC does not let small programs like this one work with SolidWorks.'
+    Write-Host '  Download the STEP file from the page instead, and open that in SolidWorks.'
+    exit 1
+}
+$ErrorActionPreference = 'Stop'
+
+# How the part is built, in mm. The page works this out.
+$steps = @'
+PART_STEPS
+'@
+
+$maker = @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+public class Problem : Exception { public Problem(string text) : base(text) { } }
+
+// Something inside SolidWorks, called by its name only. SolidWorks doesn't always describe itself to other programs.
+public class Com
+{
+    readonly object target;
+    static readonly BindingFlags[] Questions = { BindingFlags.InvokeMethod | BindingFlags.GetProperty, BindingFlags.InvokeMethod, BindingFlags.GetProperty };
+    static readonly BindingFlags[] Settings = { BindingFlags.PutDispProperty, BindingFlags.PutRefDispProperty };
+    public Com(object target) { this.target = target; }
+
+    static object Wrap(object value)
+    {
+        object[] many = value as object[];
+        if (many == null) return value != null && Marshal.IsComObject(value) ? new Com(value) : value;
+        object[] all = new object[many.Length];
+        for (int i = 0; i < many.Length; i++) all[i] = Wrap(many[i]);
+        return all;
+    }
+
+    object Do(string name, BindingFlags[] ways, object[] values)
+    {
+        object[] given = new object[values.Length];
+        for (int i = 0; i < values.Length; i++) given[i] = values[i] is Com ? ((Com)values[i]).target : values[i];
+        Stopwatch time = Stopwatch.StartNew();
+        bool told = false;
+        for (int way = 0; ; )
+        {
+            Exception problem;
+            try { return Wrap(target.GetType().InvokeMember(name, ways[way], null, target, given, CultureInfo.InvariantCulture)); }
+            catch (Exception caught) { problem = caught; }
+            while (problem is TargetInvocationException && problem.InnerException != null) problem = problem.InnerException;
+            int code = Marshal.GetHRForException(problem);
+            // Some commands only answer when they are called in one certain way
+            if ((code == unchecked((int)0x80020003) || problem is MissingMemberException) && way + 1 < ways.Length) { way++; continue; }
+            bool busy = code == unchecked((int)0x80010001) || code == unchecked((int)0x8001010A);
+            if (!busy || time.Elapsed.TotalMinutes > 5) throw new Problem("SolidWorks did not accept " + name + ": " + problem.Message.Trim());
+            if (!told && time.Elapsed.TotalSeconds > 10)
+            {
+                Console.WriteLine("  SolidWorks is busy. If it shows a box, answer it and this goes on by itself.");
+                told = true;
+            }
+            Thread.Sleep(500);
+        }
+    }
+
+    public object Ask(string name, params object[] values) { return Do(name, Questions, values); }
+    public Com Get(string name, params object[] values) { return Do(name, Questions, values) as Com; }
+    public string Text(string name, params object[] values) { return Do(name, Questions, values) as string ?? ""; }
+    public object[] List(string name, params object[] values) { return Do(name, Questions, values) as object[] ?? new object[0]; }
+    public double[] Row(string name, params object[] values)
+    {
+        object found = Do(name, Questions, values);
+        return found as double[] ?? Array.ConvertAll((object[])found, Convert.ToDouble);
+    }
+    public void Put(string name, object value) { Do(name, Settings, new object[] { value }); }
+}
+
+public static class Maker
+{
+    static Com app, part;
+
+    public static void Make(string steps, string folder)
+    {
+        string[] rows = steps.Replace("\r", "").Trim().Split('\n');
+        string name = rows[0].Split(' ')[1], path = Path.Combine(folder, name + ".SLDPRT");
+        if (File.Exists(path)) throw new Problem(name + ".SLDPRT is already in this folder, so nothing was made.");
+        app = SolidWorks();
+        Console.WriteLine("  Building " + name + " ...");
+        part = app.Get("NewDocument", Template(), 0, 0.0, 0.0);
+        if (part == null) throw new Problem("SolidWorks could not start a new part");
+        Thread.Sleep(300);                              // lets its window settle before anything is drawn
+        bool finished = false;
+        try
+        {
+            Dictionary<string, Com> planes = Planes();
+            List<KeyValuePair<string, Com>> made = new List<KeyValuePair<string, Com>>();
+            bool thread = false;
+            for (int i = 1; i < rows.Length; i++)
+            {
+                string[] words = rows[i].Split(' ');
+                if (words[0] == "cosmetic") { CosmeticThread(words); continue; }
+                Com feature = words[0] == "thread" ? RealThread(words) : Build(words, planes);
+                thread |= words[0] == "thread";
+                made.Add(new KeyValuePair<string, Com>(words[1], feature));
+            }
+            try { foreach (KeyValuePair<string, Com> one in made) one.Value.Put("Name", one.Key); } catch (Problem) { }
+            part.Ask("ClearSelection2", true);
+            part.Ask("ShowNamedView2", "*Isometric", 7);
+            part.Ask("ViewZoomtofit2");
+            Save(path);
+            finished = true;
+            Console.WriteLine("  Saved " + path);
+            if (thread)
+            {
+                string step = Path.ChangeExtension(path, ".step");
+                Save(step);
+                Console.WriteLine("  Saved " + step);
+            }
+        }
+        finally { if (!finished) try { app.Ask("CloseDoc", part.Text("GetTitle")); } catch (Problem) { } }
+        try { Process.Start("explorer.exe", "/select,\"" + path + "\""); } catch (Exception) { }
+    }
+
+    static void Save(string path)
+    {
+        object code = part.Ask("SaveAs3", path, 0, 1);  // 1 = without questions
+        if (!File.Exists(path)) throw new Problem("SolidWorks could not save " + Path.GetFileName(path) + " (code " + code + ")");
+    }
+
+    // ---- finding SolidWorks ----
+
+    static Com SolidWorks()
+    {
+        object running = Running();
+        for (int tries = 0; running == null && IsOpen() && tries < 40; tries++)                      // it may still be starting
+        {
+            if (tries == 4) Console.WriteLine("  Waiting for SolidWorks ...");
+            Thread.Sleep(500);
+            running = Running();
+        }
+        if (running == null && IsOpen())
+            throw new Problem("Windows keeps this file away from SolidWorks. That happens when SolidWorks runs as administrator. "
+                + "Close it, open it normally and try again.");
+        if (running != null) return Show(new Com(running));
+        Type kind = Type.GetTypeFromProgID("SldWorks.Application");
+        if (kind == null) throw new Problem("SolidWorks isn't installed on this PC. Download the STEP file from the page instead, any CAD program opens that.");
+        Console.WriteLine("  Starting SolidWorks, this can take a minute ...");
+        Com fresh;
+        try { fresh = new Com(Activator.CreateInstance(kind)); }
+        catch (COMException) { throw new Problem("SolidWorks could not be started. Open it yourself, then double-click this file again."); }
+        fresh.Put("UserControl", true);                 // so it stays open afterwards
+        while (!(bool)fresh.Ask("StartupProcessCompleted")) Thread.Sleep(1000);
+        return Show(fresh);
+    }
+
+    static Com Show(Com found) { found.Put("Visible", true); return found; }
+    static bool IsOpen() { return Process.GetProcessesByName("SLDWORKS").Length > 0; }
+
+    // Every running SolidWorks is in a list that Windows keeps, under a name that ends in its process number
+    static object Running()
+    {
+        IRunningObjectTable table;
+        IBindCtx context;
+        object found, empty = null;
+        if (GetRunningObjectTable(0, out table) == 0 && CreateBindCtx(0, out context) == 0)
+        {
+            IEnumMoniker all;
+            table.EnumRunning(out all);
+            IMoniker[] one = new IMoniker[1];
+            while (all.Next(1, one, IntPtr.Zero) == 0)
+            {
+                string name;
+                one[0].GetDisplayName(context, null, out name);
+                if (name == null || !name.StartsWith("SolidWorks_PID_", StringComparison.OrdinalIgnoreCase) || table.GetObject(one[0], out found) != 0) continue;
+                // Sometimes a second one still runs unseen. Take the one that has something open.
+                try { if (new Com(found).Get("ActiveDoc") != null) return found; }
+                catch (Problem) { return found; }
+                empty = found;
+            }
+        }
+        if (empty != null) return empty;
+        Type kind = Type.GetTypeFromProgID("SldWorks.Application");
+        if (kind == null) return null;
+        Guid id = kind.GUID;
+        return GetActiveObject(ref id, IntPtr.Zero, out found) == 0 ? found : null;
+    }
+
+    [DllImport("ole32.dll")] static extern int GetRunningObjectTable(int reserved, out IRunningObjectTable table);
+    [DllImport("ole32.dll")] static extern int CreateBindCtx(int reserved, out IBindCtx context);
+    [DllImport("oleaut32.dll")] static extern int GetActiveObject(ref Guid id, IntPtr reserved, [MarshalAs(UnmanagedType.IUnknown)] out object found);
+
+    // The empty file that SolidWorks starts a new part from
+    static string Template()
+    {
+        List<string> places = new List<string>();
+        places.Add(app.Text("GetUserPreferenceStringValue", 8));
+        foreach (string folder in app.Text("GetUserPreferenceStringValue", 6).Split(';')) if (folder != "") places.Add(Path.Combine(folder, "Part.prtdot"));
+        string shared = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SOLIDWORKS");
+        if (Directory.Exists(shared))
+        {
+            string[] versions = Directory.GetDirectories(shared, "SOLIDWORKS *");
+            Array.Sort(versions);
+            Array.Reverse(versions);
+            foreach (string version in versions) places.Add(Path.Combine(Path.Combine(version, "templates"), "Part.prtdot"));
+        }
+        foreach (string place in places) if (File.Exists(place)) return place;
+        throw new Problem("SolidWorks has no template for new parts. In SolidWorks, pick Part.prtdot in Tools > Options > Default Templates.");
+    }
+
+    static Dictionary<string, Com> Planes()
+    {
+        Dictionary<string, Com> planes = new Dictionary<string, Com>();
+        string[] names = { "front", "top", "right" };
+        for (Com one = part.Get("FirstFeature"); one != null && planes.Count < 3; one = one.Get("GetNextFeature"))
+            if (one.Text("GetTypeName2") == "RefPlane") planes.Add(names[planes.Count], one);
+        return planes;
+    }
+
+    // ---- reading a step ----
+
+    // The numbers behind every "name" in the row
+    static List<double[]> All(string[] words, string name)
+    {
+        List<double[]> found = new List<double[]>();
+        for (int i = 2; i < words.Length; i++)
+        {
+            if (words[i] != name) continue;
+            List<double> numbers = new List<double>();
+            double number;
+            while (i + 1 < words.Length && Double.TryParse(words[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out number))
+            {
+                numbers.Add(number);
+                i++;
+            }
+            found.Add(numbers.ToArray());
+        }
+        return found;
+    }
+
+    static double[] Numbers(string[] words, string name) { return All(words, name)[0]; }
+    static string Word(string[] words, string name) { return words[Array.IndexOf(words, name) + 1]; }
+
+    // ---- building ----
+
+    static Com Build(string[] words, Dictionary<string, Com> planes)
+    {
+        double before = Measure()[3];
+        string kind = words[0], plane = kind == "push" ? "right" : kind == "cut" ? Word(words, "plane") : "front";
+        // Which way SolidWorks goes isn't always the same, so every way is tried until the part measures right
+        List<Func<Com, Com>> ways = new List<Func<Com, Com>>();
+        if (kind == "turn" || kind == "turncut") ways.Add(sketch => Turn(sketch, kind == "turncut"));
+        if (kind == "push")
+        {
+            double depth = Numbers(words, "depth")[0];
+            ways.Add(sketch => Push(sketch, Math.Abs(depth), depth < 0));
+            ways.Add(sketch => Push(sketch, Math.Abs(depth), depth > 0));
+        }
+        if (kind == "cut")
+        {
+            double toward = Numbers(words, "toward")[0], from = Numbers(words, "from")[0];
+            bool outside = Word(words, "side") == "outside";
+            if (toward == 0) ways.Add(sketch => Cut(sketch, outside, false, true, 0, false));
+            else foreach (bool otherWay in new bool[] { false, true })
+                foreach (bool back in new bool[] { toward > 0, toward < 0 })
+                {
+                    bool b = back, o = otherWay;
+                    if (from != 0 || !o) ways.Add(sketch => Cut(sketch, outside, b, false, from, o));
+                }
+        }
+        foreach (Func<Com, Com> way in ways)
+        {
+            Com sketch = Draw(planes[plane], words);
+            Pick(sketch);
+            Com feature = way(sketch);
+            if (feature != null && Right(words, before)) return feature;
+            Remove(feature ?? sketch);
+        }
+        throw new Problem("SolidWorks did not make the " + words[1].ToLowerInvariant().Replace('_', ' ') + " the way it should");
+    }
+
+    // Does the part have the volume and the middle that the step asks for, or did it lose about as much as it should?
+    static bool Right(string[] words, double before)
+    {
+        double[] now = Measure();
+        if (All(words, "goal").Count > 0)
+        {
+            double[] goal = Numbers(words, "goal");
+            return Math.Abs(now[3] / goal[0] - 1) < 0.005 && Math.Abs(now[0] - goal[1]) < 0.01 * Math.Abs(goal[1]) + 0.01;
+        }
+        double[] gone = Numbers(words, "gone");
+        return before - now[3] > gone[0] && before - now[3] < gone[1];
+    }
+
+    // The middle of the part (x, y, z in mm) and its volume in mm3
+    static double[] Measure()
+    {
+        double x = 0, y = 0, z = 0, volume = 0;
+        foreach (object body in part.List("GetBodies2", 0, false))
+        {
+            double[] found = ((Com)body).Row("GetMassProperties", 1.0);
+            x += found[0] * found[3]; y += found[1] * found[3]; z += found[2] * found[3];
+            volume += found[3];
+        }
+        return volume == 0 ? new double[4] : new double[] { x / volume * 1e3, y / volume * 1e3, z / volume * 1e3, volume * 1e9 };
+    }
+
+    static object[] Metres(double[] mm, params object[] more)
+    {
+        object[] all = new object[mm.Length + more.Length];
+        for (int i = 0; i < mm.Length; i++) all[i] = mm[i] / 1000;
+        more.CopyTo(all, mm.Length);
+        return all;
+    }
+
+    // A closed sketch. Everything in it is fixed, so nobody drags it by accident.
+    static Com Draw(Com plane, string[] words)
+    {
+        Com pen = part.Get("SketchManager");
+        List<object> drawn = new List<object>();
+        part.Ask("ClearSelection2", true);
+        plane.Ask("Select2", false, 0);
+        pen.Put("AddToDB", true);                       // exactly as given, without snapping to anything
+        pen.Ask("InsertSketch", true);
+        foreach (double[] a in All(words, "axis")) drawn.Add(pen.Ask("CreateCenterLine", Metres(new double[] { a[0], 0, 0, a[1], 0, 0 })));
+        foreach (double[] l in All(words, "line")) drawn.Add(pen.Ask("CreateLine", Metres(new double[] { l[0], l[1], 0, l[2], l[3], 0 })));
+        foreach (double[] c in All(words, "arc"))
+            drawn.Add(pen.Ask("CreateArc", Metres(new double[] { c[0], 0, 0, c[1], c[2], 0, c[3], c[4], 0 }, -1)));                         // -1 = clockwise
+        try
+        {
+            part.Ask("ClearSelection2", true);
+            foreach (object item in drawn) if (item is Com) ((Com)item).Ask("Select2", true, 0);
+            part.Ask("SketchAddConstraints", "sgFIXED");
+        }
+        catch (Problem) { }
+        pen.Put("AddToDB", false);
+        part.Ask("ClearSelection2", true);
+        pen.Ask("InsertSketch", true);                  // closes it
+        for (int back = 0; back < 5; back++)
+        {
+            Com feature = part.Get("FeatureByPositionReverse", back);
+            if (feature != null && feature.Text("GetTypeName2") == "ProfileFeature") return feature;
+        }
+        throw new Problem("SolidWorks did not keep the sketch");
+    }
+
+    static void Pick(Com thing)
+    {
+        part.Ask("ClearSelection2", true);
+        thing.Ask("Select2", false, 0);
+    }
+
+    static void Remove(Com feature)
+    {
+        Pick(feature);
+        part.Get("Extension").Ask("DeleteSelection2", 1);                                            // 1 = with the sketch inside it
+    }
+
+    static Com Turn(Com sketch, bool cut)
+    {
+        return part.Get("FeatureManager").Get("FeatureRevolve2", true, true, false, cut, false, false, 0, 0, 2 * Math.PI, 0.0,
+            false, false, 0.0, 0.0, 0, 0.0, 0.0, true, true, true);
+    }
+
+    static Com Push(Com sketch, double depth, bool back)
+    {
+        return part.Get("FeatureManager").Get("FeatureExtrusion2", true, false, back, 0, 0, depth / 1000, 0.0, false, false, false, false, 0.0, 0.0,
+            false, false, false, false, true, true, true, 0, 0.0, false);
+    }
+
+    static Com Cut(Com sketch, bool outside, bool back, bool both, double from, bool otherWay)
+    {
+        return part.Get("FeatureManager").Get("FeatureCut4", !both, outside, back, 1, both ? 1 : 0, 0.01, 0.01, false, false, false, false, 0.0, 0.0,
+            false, false, false, false, false, true, true, false, false, false, from == 0 ? 0 : 3, from / 1000, otherWay, false);
+    }
+
+    // The circle around the X axis at this place on the part
+    static Com RoundEdge(double x, double radius)
+    {
+        foreach (object body in part.List("GetBodies2", 0, false))
+            foreach (object edge in ((Com)body).List("GetEdges"))
+            {
+                Com curve = ((Com)edge).Get("GetCurve");
+                if (curve == null || !(bool)curve.Ask("IsCircle")) continue;
+                double[] circle = curve.Row("CircleParams");                                         // middle, axis, radius
+                if (Math.Abs(circle[0] * 1000 - x) < 0.01 && Math.Abs(circle[6] * 1000 - radius) < 0.01) return (Com)edge;
+            }
+        throw new Problem("SolidWorks has no round edge where the thread should start");
+    }
+
+    // A cosmetic thread is only drawn on the part. It also shows in drawings.
+    static void CosmeticThread(string[] words)
+    {
+        double deep = Numbers(words, "deep")[0];
+        Pick(RoundEdge(Numbers(words, "at")[0], Numbers(words, "radius")[0]));
+        Com made = part.Get("FeatureManager").Get("InsertCosmeticThread3", 8, "Machine Threads", words[1], Numbers(words, "other")[0] / 1000,
+            deep == 0 ? 2 : 0, deep / 1000, "");                                                     // 8 = ISO, 2 = right through
+        if (made == null && !Has("CosmeticThread")) throw new Problem("SolidWorks did not add the cosmetic thread");
+    }
+
+    // Is there a feature of this kind in the part, or inside one of its features?
+    static bool Has(string kind)
+    {
+        for (Com one = part.Get("FirstFeature"); one != null; one = one.Get("GetNextFeature"))
+        {
+            if (one.Text("GetTypeName2") == kind) return true;
+            for (Com below = one.Get("GetFirstSubFeature"); below != null; below = below.Get("GetNextSubFeature"))
+                if (below.Text("GetTypeName2") == kind) return true;
+        }
+        return false;
+    }
+
+    // A real thread, cut with SolidWorks' own Thread tool. It starts two turns outside the part, so it runs out cleanly at the end.
+    static Com RealThread(string[] words)
+    {
+        double[] size = Numbers(words, "size"), runs = Numbers(words, "run");
+        string type = Word(words, "type").Replace('_', ' ');
+        double before = Measure()[3];
+        Com build = part.Get("FeatureManager");
+        foreach (double run in runs)
+        {
+            Com data = build.Get("CreateDefinition", 87);                                            // 87 = the Thread tool
+            if (data == null) throw new Problem("this SolidWorks has no Thread tool, it came with version 2016");
+            data.Ask("InitializeThreadData");
+            data.Put("Edge", RoundEdge(Numbers(words, "at")[0], Numbers(words, "radius")[0]));
+            data.Put("Type", type);
+            data.Put("Size", ThreadSize(data.Text("Type"), type, size));
+            data.Put("ThreadMethod", 0);
+            data.Put("EndCondition", 0);
+            data.Put("BlindDepth", run / 1000);
+            data.Put("RightHanded", true);
+            data.Put("Offset", true);
+            data.Put("OffsetDistance", 2 * size[1] / 1000);
+            data.Put("ReverseOffset", true);
+            data.Put("MaintainThreadLength", true);
+            part.Ask("ClearSelection2", true);
+            Com feature = build.Get("CreateFeature", data);
+            if (feature != null && Right(words, before)) return feature;
+            if (feature != null) Remove(feature);
+        }
+        throw new Problem("SolidWorks did not cut the thread properly");
+    }
+
+    // The name SolidWorks has for this size in its own thread shapes. With a name it doesn't know, it would cut something strange.
+    static string ThreadSize(string found, string type, double[] size)
+    {
+        List<string> places = new List<string>();
+        places.Add(found);
+        foreach (string folder in app.Text("GetUserPreferenceStringValue", 107).Split(';')) if (folder != "") places.Add(Path.Combine(folder, type + ".sldlfp"));
+        foreach (string place in places)
+        {
+            if (!File.Exists(place)) continue;
+            foreach (object name in app.List("GetConfigurationNames", place))
+            {
+                MatchCollection numbers = Regex.Matches((string)name, @"\d+(\.\d+)?");
+                if (numbers.Count > 1 && Double.Parse(numbers[0].Value, CultureInfo.InvariantCulture) == size[0]
+                    && Double.Parse(numbers[1].Value, CultureInfo.InvariantCulture) == size[1]) return (string)name;
+            }
+            throw new Problem(String.Format(CultureInfo.InvariantCulture, "this SolidWorks has no thread shape for M{0} x {1}", size[0], size[1]));
+        }
+        throw new Problem("SolidWorks can't find its thread shapes. In Tools > Options > File Locations, pick Thread Profiles and choose the folder "
+            + "Thread Profiles in C:\\ProgramData\\SOLIDWORKS, in the folder of your version.");
+    }
+}
+'@
+
+try {
+    Write-Host ''
+    Add-Type -TypeDefinition $maker -Language CSharp
+    [Maker]::Make($steps, (Split-Path -Parent $env:PART_FILE))
+    Write-Host '  Done. You can close this window.'
+    Start-Sleep -Seconds 4
+    exit 0
+}
+catch {
+    $problem = $_.Exception
+    while ($problem.InnerException) { $problem = $problem.InnerException }
+    Write-Host ''
+    Write-Host "  Stopped: $($problem.Message)" -ForegroundColor Red
+    Write-Host '  If you can not fix it, download the STEP file from the page and send this message to whoever looks after the page.'
+    Write-Host ''
+    exit 1
+}

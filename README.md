@@ -1,5 +1,44 @@
 # Common parts
 
-Bolts and nuts for the IIT Bombay Rocket Team. Pick one on the page, check it on the drawing and download it.
+Bolts and nuts for the IIT Bombay Rocket Team. Pick one, check it on the drawing and download it as STEP or for SolidWorks.
 
-**Open the page: https://master-worthy.github.io/Downloadable-Solidworks-Common-Parts/**
+**The page: https://master-worthy.github.io/Downloadable-Solidworks-Common-Parts/**
+
+## What there is
+
+| Part | Standard | Sizes |
+| --- | --- | --- |
+| Allen bolt | ISO 4762 | M1.6 to M20 |
+| Hex bolt | ISO 4017 | M1.6 to M20 |
+| Button head bolt | ISO 7380-1 | M3 to M16 |
+| Regular nut | ISO 4032 | M1.6 to M20 |
+| Hammer nut for T-slot rods of 20, 30, 40 and 45 mm | none | M3 to M8 |
+
+Bolts can have any length. M8 and up also come with a fine thread.
+
+## The two downloads
+
+- **STEP** is made in the browser. It opens in any CAD program and has no thread.
+- **SolidWorks** is a small `.cmd` file. Double-click it, and your own SolidWorks builds the part and saves the `.SLDPRT` in the same folder.
+  It needs Windows and SolidWorks 2016 or newer, and nothing else. The thread can be left out, cosmetic or real.
+
+If Windows says it protected your PC, click **More info**, then **Run anyway**. If Smart App Control is on, Windows doesn't open such files at
+all. Use the STEP file then.
+
+## Changing a size
+
+All sizes are at the top of [`parts.js`](parts.js). Click the pencil on GitHub, change the number and commit. A minute later both downloads use
+it. Hammer nuts have no standard, so measure yours and correct the numbers there.
+
+## The files
+
+| File | What it does |
+| --- | --- |
+| `parts.js` | All sizes, and the steps that build every part. Both downloads follow the same steps. |
+| `drawing.js` | The drawing on the page |
+| `engine.js` | Follows the steps in the browser and makes the STEP file |
+| `solidworks.txt` | The `.cmd` file. The page puts the steps of the chosen part into it. |
+| `app.js`, `index.html`, `look/` | The page itself |
+| `engine/` | The CAD engine for the browser, not written by the team |
+
+To try it on your own PC, run `py -m http.server` in this folder and open http://localhost:8000.

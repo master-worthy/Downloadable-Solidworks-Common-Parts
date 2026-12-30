@@ -85,26 +85,34 @@ h2 { font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin-top: 8px; font-size: 14px; }
 dt { color: var(--soft); }
 .get p { margin-top: 10px; font-size: 14px; color: var(--soft); }
+#block .both { grid-column: 2 / -1; padding: 0 20px 18px; border-left: 1px solid var(--ink); }
+#block .name { grid-row: 1 / span 2; }
 button { font: inherit; font-weight: 700; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 2px; background: var(--blue); color: #fff; cursor: pointer; }
 button:hover { background: var(--deep); }
 button[aria-disabled="true"] { background: var(--desk); color: var(--soft); cursor: default; }
 button.busy { background: var(--deep); cursor: progress; }
+.both button { background: #fff; color: var(--blue); border: 2px solid var(--blue); }
+.both button:hover { background: var(--tint); }
+.both button.busy { background: var(--tint); }
+#trouble { margin-top: 10px; color: #b00020; }
+#trouble:empty { display: none; }
 
 #next { margin: 28px 14px 0; padding: 18px 22px 20px; background: var(--sheet); border-left: 6px solid var(--blue); }
 #next h3 { margin: 0 0 8px; font-size: 18px; }
 #next ol { padding-left: 24px; display: grid; gap: 6px; }
 #next p { margin-top: 12px; color: var(--soft); }
-#next:focus { outline: none; }
 
 footer { display: grid; gap: 8px; padding-block: 34px 48px; color: var(--soft); font-size: 15px; }
 footer p { max-width: 78ch; }
+footer img { margin-top: 18px; opacity: .6; }
 noscript p { padding: 24px; }
 
 @media (min-width: 1000px) { #sheet { position: sticky; top: 0; } }
 @media (max-width: 1180px) {
   #block { grid-template-columns: 1fr 1fr; }
-  #block .name { grid-column: 1 / -1; border-bottom: 1px solid var(--ink); }
+  #block .name { grid-column: 1 / -1; grid-row: auto; border-bottom: 1px solid var(--ink); }
   #block .name + div { border-left: 0; }
+  #block .both { grid-column: 1 / -1; border-left: 0; }
 }
 @media (max-width: 860px) {
   main { grid-template-columns: minmax(0, 1fr); }
@@ -117,6 +125,7 @@ noscript p { padding: 24px; }
   .frame { outline-width: 8px; margin: 8px; }
   #block { grid-template-columns: 1fr; }
   #block > div + div { border-left: 0; border-top: 1px solid var(--ink); }
+  #block .both { padding-top: 16px; }
   #block .name { border-bottom: 0; }
   #next { margin-inline: 8px; }
 }

@@ -3,7 +3,7 @@
 import { KINDS, PITCH, boltOutline, factsOf, hexagon, nameOf, nutOutline, plate, tipOf } from "./parts.js";
 
 const TEXT = 17, ROOT3 = Math.sqrt(3);
-const show = value => String(+value.toFixed(2));
+const show = value => String(+value.toFixed(2)), longOf = text => text.length * TEXT * 0.62;
 export const threadName = ({ size, pitch }) => pitch === PITCH[size] ? size : `${size} \u00d7 ${pitch}`;
 
 /** Draws in mm. (x, y) lands at ox + x * scale, oy - y * scale on the page. */
@@ -29,7 +29,7 @@ function pen(ox, oy, scale) {
     /** A size from x1 to x2, with its line at the page height `at`. It starts at the heights y1 and y2 on the part. */
     across(x1, x2, y1, y2, at, text, edit, label) {
       if (X(x1) > X(x2)) [x1, x2, y1, y2] = [x2, x1, y2, y1];
-      const a = X(x1), b = X(x2), wide = text.length * TEXT * 0.62, inside = b - a > wide + 26, way = y => Math.sign(at - Y(y)) || 1;
+      const a = X(x1), b = X(x2), wide = longOf(text), inside = b - a > wide + 26, way = y => Math.sign(at - Y(y)) || 1;
       const ends = [[a, y1], [b, y2]].map(([x, y]) => `<path class="thin" d="M${x} ${Y(y) + way(y) * 4}V${at + way(y) * 6}"/>`).join("");
       const lines = inside ? `<path class="thin" d="M${a} ${at}H${b}"/>${arrow(a, at, -1, 0)}${arrow(b, at, 1, 0)}`
         : `<path class="thin" d="M${a - 20} ${at}H${b + 14 + wide}"/>${arrow(a, at, 1, 0)}${arrow(b, at, -1, 0)}`;
@@ -41,7 +41,7 @@ function pen(ox, oy, scale) {
     /** The same for a size from y1 to y2, with its line at the page position `at`. */
     along(y1, y2, x1, x2, at, text, edit, label) {
       if (Y(y1) > Y(y2)) [y1, y2, x1, x2] = [y2, y1, x2, x1];
-      const a = Y(y1), b = Y(y2), long = text.length * TEXT * 0.62, inside = b - a > 30, way = x => Math.sign(at - X(x)) || 1;
+      const a = Y(y1), b = Y(y2), long = longOf(text), inside = b - a > 30, way = x => Math.sign(at - X(x)) || 1;
       const ends = [[a, x1], [b, x2]].map(([y, x]) => `<path class="thin" d="M${X(x) + way(x) * 4} ${y}H${at + way(x) * 6}"/>`).join("");
       const lines = inside ? `<path class="thin" d="M${at} ${a}V${b}"/>${arrow(at, a, 0, -1)}${arrow(at, b, 0, 1)}`
         : `<path class="thin" d="M${at} ${a - 20}V${b + 20}"/>${arrow(at, a, 0, 1)}${arrow(at, b, 0, -1)}`;
@@ -52,7 +52,7 @@ function pen(ox, oy, scale) {
     },
     /** A size with a line that points at a circle */
     points(x, y, r, text, edit, label) {
-      const k = Math.SQRT1_2, sx = X(x) + r * scale * k, sy = Y(y) - r * scale * k, ex = sx + 34, ey = sy - 34, long = text.length * TEXT * 0.62;
+      const k = Math.SQRT1_2, sx = X(x) + r * scale * k, sy = Y(y) - r * scale * k, ex = sx + 34, ey = sy - 34, long = longOf(text);
       out.push(wrap(edit, label, `<path class="thin" d="M${sx} ${sy}L${ex} ${ey}H${ex + long + 10}"/>`
         + `<path class="arrow" d="M${sx} ${sy}l8.3 -4.4l-3.9 -3.9z"/><rect class="hit" x="${ex}" y="${ey - 26}" width="${long + 12}" height="34"/>`
         + `<text x="${ex + 5}" y="${ey - 6}">${text}</text>`));
@@ -84,10 +84,10 @@ function sides(p, wide, a, b, both) {
 function bolt(part, W, H) {
   const f = factsOf(part), { d, high, wide, key, deep, run, minor } = f, L = part.length, tip = tipOf(part.pitch), round = part.kind !== "hex";
   const tall = round ? wide : 2 * wide / ROOT3, stack = W < 560, threaded = part.thread !== "plain";
-  const top = threaded ? 74 : 58, below = 62, left = 24, right = 34, gap = 108;
-  const scale = stack ? Math.min((W - left - 100) / (high + L), (H - top - 2 * below - 66) / 2 / tall, 16)
+  const label = longOf(threadName(part)), top = threaded ? 88 : 58, below = 62, left = 24, right = 34, gap = 68 + label;
+  const scale = stack ? Math.min((W - left - 46 - label) / (high + L), (H - top - 2 * below - 66) / 2 / tall, 16)
     : Math.min((W - left - gap - right) / (high + L + tall), (H - top - below) / tall, 22);
-  const long = (high + L) * scale, all = stack ? long + 70 : long + gap + tall * scale;
+  const long = (high + L) * scale, all = stack ? long + 40 + label : long + gap + tall * scale;
   const x0 = Math.max(left, (W - all) / 2), y0 = stack ? top + tall * scale / 2 : top + (H - top - below) / 2;
 
   // From the side, with the head on the left
@@ -109,12 +109,14 @@ function bolt(part, W, H) {
     p.line("hidden", [-high, c], [deep - high, c], [deep - high, -c], [-high, -c]);
     for (const y of [c / 2, -c / 2]) p.line("hidden", [-high, y], [deep - high, y]);
   } else sides(p, wide, 0, -high, false);
+  const threadAt = y0 - d / 2 * scale - 34;
   if (threaded) {
     for (const y of [minor / 2, -minor / 2]) p.line("thin", [L - run, y], [L - Math.max(0, tip - (d - minor) / 2), y]);
     p.line("edge", [L - run, d / 2], [L - run, -d / 2]);
-    p.across(L - run, L, d / 2, d / 2 - tip, y0 - d / 2 * scale - 34, `${show(run)} thread`);
+    p.across(L - run, L, d / 2, d / 2 - tip, threadAt, `${show(run)} thread`);
   }
-  p.across(-high, 0, round ? wide / 2 - 0.1 * d : 0.475 * wide, tall / 2, y0 - tall / 2 * scale - 26, show(high));
+  const headAt = Math.min(y0 - tall / 2 * scale - 26, threaded ? threadAt - 28 : Infinity);
+  p.across(-high, 0, round ? wide / 2 - 0.1 * d : 0.475 * wide, tall / 2, headAt, show(high));
   p.across(0, L, -tall / 2, tip - d / 2, y0 + tall / 2 * scale + 42, show(L), "length", `Length ${L} mm, change it`);
   p.along(d / 2, -d / 2, L - tip, L - tip, x0 + long + 28, threadName(part), "size", `Size ${threadName(part)}, change it`);
 
@@ -132,12 +134,13 @@ function bolt(part, W, H) {
 
 function nut(part, W, H) {
   const { d, minor, high, wide } = factsOf(part), tall = 2 * wide / ROOT3, plain = part.thread === "plain", hole = (plain ? d : minor) / 2;
-  const top = 40, below = 66, gap = 96, scale = Math.min((W - gap - 130) / (high + tall), (H - top - below) / tall, 15);
-  const all = high * scale + gap + tall * scale, x0 = Math.max(90, (W - all) / 2 + 30), y0 = top + (H - top - below) / 2;
-  const p = pen(x0, y0, scale), e = pen(x0 + high * scale + gap + tall * scale / 2, y0, scale), edge = plain ? "hidden" : "hidden";
+  const top = 40, below = 66, gap = W < 560 ? 44 : 96, left = 42 + longOf(threadName(part));
+  const scale = Math.min((W - gap - left - 24) / (high + tall), (H - top - below) / tall, 15);
+  const all = high * scale + gap + tall * scale, x0 = Math.max(left, (W - all) / 2 + 30), y0 = top + (H - top - below) / 2;
+  const p = pen(x0, y0, scale), e = pen(x0 + high * scale + gap + tall * scale / 2, y0, scale);
   p.line("centre", [-9 / scale, 0], [high + 9 / scale, 0]);
   sides(p, wide, 0, high, true);
-  for (const y of [hole, -hole]) p.line(edge, [0, y], [high, y]);
+  for (const y of [hole, -hole]) p.line("hidden", [0, y], [high, y]);
   if (!plain) for (const y of [d / 2, -d / 2]) p.line("hidden", [0, y], [high, y]);
   p.across(0, high, -0.475 * wide, -0.475 * wide, y0 + tall / 2 * scale + 42, show(high));
   p.along(d / 2, -d / 2, 0, 0, x0 - 26, threadName(part), "size", `Size ${threadName(part)}, change it`);

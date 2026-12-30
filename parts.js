@@ -241,7 +241,7 @@ function nutSteps(part, d, pitch, minor, size) {
 
 /** The same steps as lines of text, for the file that SolidWorks works from. */
 export function recipeOf(part) {
-  const number = value => String(+value.toFixed(7) || 0), all = (...values) => values.flat(3).map(number).join(" ");
+  const number = value => String(+value.toFixed(10) || 0), all = (...values) => values.flat(3).map(number).join(" ");
   const sketch = ({ axis, lines, arcs }) => (axis ? ` axis ${all(axis)}` : "") + lines.map(line => ` line ${all(line)}`).join("")
     + arcs.map(arc => ` arc ${all(arc)}`).join("");
   const rows = stepsOf(part).map(step => {

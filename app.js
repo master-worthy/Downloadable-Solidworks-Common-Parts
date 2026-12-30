@@ -108,19 +108,26 @@ function draw() {
   const box = $("drawing").querySelector("input, select");                                      // somebody is typing on the drawing
   $("drawing").querySelector("svg")?.remove();
   $("drawing").insertAdjacentHTML("afterbegin", drawingOf(part, wide, wide < 560 ? 470 : Math.round(Math.min(430, Math.max(330, wide * 0.5)))));
-  if (box?.tagName === "INPUT") $("drawing").querySelector('[data-edit="length"] text')?.setAttribute("visibility", "hidden");
+  if (box) follow(box);
 }
 new ResizeObserver(draw).observe($("drawing"));
 
-/** A blue size on the drawing turns into a box, right where it is. */
-function edit(event) {
-  const size = event.target.closest?.("[data-edit]"), what = size?.dataset.edit;
-  if (!what || (event.type === "keydown" && event.key !== "Enter" && event.key !== " ")) return;
-  event.preventDefault();
-  const sheet = $("drawing").getBoundingClientRect(), place = size.querySelector("text").getBoundingClientRect();
-  const box = document.createElement(what === "length" ? "input" : "select");
+/** Puts the box over the size that it changes, also after the drawing has moved. */
+function follow(box) {
+  const text = $("drawing").querySelector(`[data-edit="${box.tagName === "INPUT" ? "length" : "size"}"] text`);
+  if (!text) return;
+  const sheet = $("drawing").getBoundingClientRect(), place = text.getBoundingClientRect();
   box.style.left = `${Math.min(Math.max(place.x + place.width / 2 - sheet.x, 56), sheet.width - 56)}px`;
   box.style.top = `${place.y + place.height / 2 - sheet.y}px`;
+  text.setAttribute("visibility", "hidden");
+}
+
+/** A blue size on the drawing turns into a box, right where it is. */
+function edit(event) {
+  const what = event.target.closest?.("[data-edit]")?.dataset.edit;
+  if (!what || (event.type === "keydown" && event.key !== "Enter" && event.key !== " ")) return;
+  event.preventDefault();
+  const box = document.createElement(what === "length" ? "input" : "select");
   if (what === "length") {
     Object.assign(box, { type: "text", inputMode: "decimal", value: part.length, ariaLabel: "Length in mm" });
     box.addEventListener("input", () => typed(box));
@@ -132,6 +139,7 @@ function edit(event) {
   box.addEventListener("keydown", ({ key }) => { if (key === "Enter" || key === "Escape") box.blur(); });
   box.addEventListener("blur", () => { box.remove(); draw(); }, { once: true });
   $("drawing").append(box);
+  follow(box);
   box.focus();
   box.select?.();
 }
@@ -153,6 +161,7 @@ function showDownloads(name) {
     : part.thread === "cosmetic" ? "Opens in any CAD program. STEP has no cosmetic threads, so this one comes plain."
       : "Made right here in your browser. Opens in any CAD program.";
   $("solidworks-text").textContent = `A small file. Double-click it, and your own SolidWorks builds ${name}.SLDPRT next to it.`;
+  $("trouble").textContent = "";
 }
 
 const worker = new Worker(new URL("./engine.js", import.meta.url), { type: "module" }), waiting = new Map();
@@ -162,38 +171,43 @@ worker.onerror = () => { for (const done of waiting.values()) done({ problem: "t
 const engine = wanted => new Promise(done => { waiting.set(++count, done); worker.postMessage({ id: count, part: wanted }); });
 addEventListener("load", () => setTimeout(() => engine(null), 300));                          // loads ahead, so the first download is quick
 
-$("step").addEventListener("click", async () => {
-  const button = $("step");
-  if (button.getAttribute("aria-disabled") === "true" || button.classList.contains("busy")) return;
-  button.classList.add("busy");
-  button.textContent = "Making the STEP file";
+/** Makes the STEP file and saves it. Returns what went wrong, if anything. */
+async function saveStep() {
   const { name, bytes, problem } = await engine(part);
-  button.classList.remove("busy");
-  button.textContent = "Download STEP";
-  if (problem) $("step-text").textContent = `That didn't work: ${problem}. Reload the page and try again.`;
-  else save(`${name}.step`, bytes, "model/step");
-});
+  if (problem) return `The STEP file didn't work: ${problem}. Reload the page and try again.`;
+  save(`${name}.step`, bytes, "model/step");
+}
 
-$("solidworks").addEventListener("click", async () => {
-  const name = nameOf(part), next = $("next");
-  try {
-    const answer = await fetch(new URL("./solidworks.txt", import.meta.url));
-    if (!answer.ok) throw new Error(answer.status);
-    const text = (await answer.text()).replaceAll("PART_NAME", name).replace("PART_STEPS", () => recipeOf(part));
-    save(`${name}.cmd`, text.replace(/\r?\n/g, "\r\n"), "application/octet-stream");
-  } catch (problem) {
-    $("solidworks-text").textContent = `That didn't work (${problem.message}). Check your internet connection and try again.`;
-    return;
-  }
-  next.innerHTML = `<h3>${name}.cmd is in your downloads</h3><ol>
-    <li>Double-click it.</li>
-    <li>If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</li>
-    <li>SolidWorks builds the part and saves <b>${name}.SLDPRT</b> in the same folder.</li></ol>
-    <p>Does Windows refuse to open it at all? Then Smart App Control is on. ${part.thread === "real" ? "Ask a teammate with SolidWorks to run it for you."
-    : "Download the STEP instead and open that in SolidWorks. File &gt; Save As turns it into a part."}</p>`;
+/** Saves the small file that lets SolidWorks build the part, and says what to do with it. */
+async function saveForSolidWorks() {
+  const name = nameOf(part), next = $("next"), recipe = recipeOf(part), { thread } = part;
+  const answer = await fetch(new URL("./solidworks.txt", import.meta.url)).catch(() => null);
+  if (!answer?.ok) return "The SolidWorks file didn't load. Check your internet connection and try again.";
+  const text = (await answer.text()).replaceAll("PART_NAME", name).replace("PART_STEPS", () => recipe);
+  save(`${name}.cmd`, text.replace(/\r?\n/g, "\r\n"), "application/octet-stream");
+  next.innerHTML = `<h3>Now open ${name}.cmd in your downloads</h3><ol>
+    <li>Double-click it. If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</li>
+    <li>SolidWorks builds the part and saves <b>${name}.SLDPRT</b> in the same folder${thread === "real" ? ", and a STEP with the thread" : ""}.</li></ol>
+    <p>Does Windows refuse to open it at all? Then Smart App Control is on. ${thread === "real" ? "Ask a teammate to run it for you."
+    : "Use the STEP file instead: open it in SolidWorks, and File &gt; Save As turns it into a part."}</p>`;
   next.hidden = false;
-  next.focus({ preventScroll: true });
-  next.scrollIntoView({ block: "nearest" });
-});
+  next.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+/** Runs a download and shows on its button that it's busy. */
+async function run(button, what, ...jobs) {
+  if (button.getAttribute("aria-disabled") === "true" || button.classList.contains("busy")) return;
+  const text = button.textContent;
+  button.classList.add("busy");
+  button.textContent = what;
+  const problems = [];
+  for (const job of jobs) problems.push(await job());
+  button.classList.remove("busy");
+  button.textContent = text;
+  $("trouble").textContent = problems.filter(Boolean).join(" ");
+}
+$("step").addEventListener("click", () => run($("step"), "Making the STEP file", saveStep));
+$("solidworks").addEventListener("click", () => run($("solidworks"), "Getting it ready", saveForSolidWorks));
+$("both").addEventListener("click", () => run($("both"), "Making both files", ...(part.thread === "real" ? [] : [saveStep]), saveForSolidWorks));
 
 show();
