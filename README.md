@@ -19,7 +19,8 @@ Bolts, nuts, washers and aluminium profiles for the IIT Bombay Rocket Team. Pick
 | Aluminium profile, 37 different ones | Crystal Technology catalogue 2023-24 | 15x120 to 90x90, 5 to 6000 mm long |
 
 Bolts can have any length. M8 and up also come with a fine thread. You can also just type what you need, like `allen m6x16` or
-`profile 20x40 1500`, and the address of the page always leads back to the same part.
+`profile 20x40 1500`, and the address of the page always leads back to the same part. Below the choices are the parts that go with the one you
+picked, like the nut and the washers for a bolt.
 
 ## The two downloads
 

@@ -1,5 +1,5 @@
 // The page: what you pick, the 3D stage, the ruler and the downloads.
-import { KINDS, PITCH, RODS, TYPES, factsOf, lengthsOf, nameOf, pitchesOf, recipeOf, settle, sizesOf, standardOf, titleOf, understand,
+import { KINDS, PITCH, RODS, TYPES, factsOf, lengthsOf, matesOf, nameOf, pitchesOf, recipeOf, settle, sizesOf, standardOf, titleOf, understand,
   versionsOf } from "./parts.js";
 import { sceneOf } from "./marks.js";
 import { nextLength, rulerOn } from "./ruler.js";
@@ -51,6 +51,7 @@ function show() {
   fitBig();
   $("looks").lastElementChild.textContent = bolt || profile ? "End" : "Top";
   showDownloads();
+  showMates();
   model();
   clearTimeout(naming);
   naming = setTimeout(() => history.replaceState(null, "", `#${nameOf(part)}`), 120);
@@ -92,6 +93,19 @@ function showLength() {
     : `Shops don't usually have ${part.length} mm. The nearest ${near.length > 1 ? "are" : "is"} ${near.join(" and ")} mm.`;
   ruler.show(part);
 }
+
+/** The parts that go with this one, with pictures if there's room for them. Without any room it's left out. */
+function showMates() {
+  const box = $("mates"), panel = $("panel"), full = () => panel.scrollHeight > panel.clientHeight;
+  const named = wish => titleOf(settle(wish, part).part, false).replaceAll(" \u00d7 ", "\u00a0\u00d7\u00a0");               // so it doesn't break there
+  box.innerHTML = `<b>Goes with it</b>` + matesOf(part).map((wish, n) =>
+    `<button type="button" value="${n}"><img src="look/${wish.kind}.webp" alt=""><span>${named(wish)}</span></button>`).join("");
+  box.className = "";
+  box.hidden = !matesOf(part).length;
+  if (full()) box.className = "flat";
+  if (full()) box.hidden = true;
+}
+$("mates").addEventListener("click", ({ target }) => { const mate = target.closest("button"); if (mate) wish(matesOf(part)[mate.value]); });
 
 /** One line about the part with what you can't read off the 3D view. */
 function facts() {
@@ -170,7 +184,7 @@ function fitBig() {
   const wide = [...big.children].reduce((sum, half) => sum + half.offsetWidth, 12);
   big.style.fontSize = `${Math.min(200 * (W - 72) / wide, H * 0.74)}px`;
 }
-new ResizeObserver(() => { fitBig(); showSizes(part.kind === "profile"); }).observe($("stage"));
+new ResizeObserver(() => { fitBig(); showSizes(part.kind === "profile"); showMates(); }).observe($("stage"));
 document.fonts?.ready.then(() => { fitBig(); write(); });
 
 /** The number on the part turns into a box, right where it is. */
@@ -242,8 +256,7 @@ function showDownloads() {
   const real = part.thread === "real";
   $("step").setAttribute("aria-disabled", real);
   $("about").textContent = real ? "Only SolidWorks can cut a real thread. Double-click the file, and you get the SLDPRT and a STEP."
-    : part.thread === "cosmetic" ? "Double-click the SolidWorks file and it builds the SLDPRT. The STEP comes without a thread."
-    : "Double-click the SolidWorks file and it builds the SLDPRT. A STEP opens in any CAD program.";
+    : `Double-click the SolidWorks file to build the SLDPRT.${part.thread === "cosmetic" ? " The STEP comes without a thread." : ""}`;
   $("trouble").textContent = "";
 }
 

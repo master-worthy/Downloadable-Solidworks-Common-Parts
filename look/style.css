@@ -158,6 +158,16 @@ footer > * { pointer-events: auto; }
 #odd { margin-top: 3px; font-size: 14px; color: var(--soft); }
 #odd:empty { display: none; }
 
+#mates { margin-top: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#mates b { grid-column: 1 / -1; }
+#mates button { text-wrap: balance; padding: 8px 2px 0; border: 0; background: none; font-size: 14px; line-height: 1.2; color: var(--soft); }
+#mates img { display: block; width: 84px; height: 56px; margin: 0 auto 4px; }
+#mates span { text-decoration: underline; text-decoration-color: var(--steel); text-underline-offset: 3px; }
+#mates button:hover { color: #000; }
+#mates.flat { display: block; font-size: 14px; }
+#mates.flat button { padding: 0; margin-left: 12px; }
+#mates.flat img { display: none; }
+
 #get { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #get button { height: 46px; border: 2px solid #000; background: #fff; font-weight: 600; font-size: 16px; }
 #get button:hover, #get button.busy { background: #000; color: #fff; }

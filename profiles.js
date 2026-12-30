@@ -43,7 +43,7 @@ const LIST = [
   ["40x80", "H Extra", 3.3, 12, { extra: true, slot: 10.2, lip: 7.2, hook: 1.9, top: 4.2, inside: 17.3, deep: 11.5, wall: 2, round: 2.5,
     small: 6 }],
   ["40x120", "", 3.44, 13, { ...TEN, across: 3 }],
-  ["40x160", "", 4.9, 13, { ...TEN, web: 2.4, side: 2.2, across: 4 }],
+  ["40x160", "", 4.9, 13, { ...TEN, side: 2.6, across: 4 }],
   ["45x45", "M", 1.51, 13, { ...TEN, cell: 45, slot: 10.2, lip: 5.2, deep: 14.5, web: 1.3, wall: 2, side: 1.2, hole: 9.4 }],
   ["45x45", "R", 1.3, 14, { ...TEN, cell: 45, deep: 14.5, quarter: 10.5, hole: 9.4 }],
   ["45x90", "", 2.76, 14, { ...TEN, cell: 45, deep: 14.5, hole: 9.3, across: 2 }],
@@ -51,7 +51,7 @@ const LIST = [
   ["60x60", "4-slot", 2.56, 15, { framed: true, cell: 60, slot: 10, lip: 6, inside: 20.1, deep: 13, web: 1.8, wall: 1.8, side: 1.8, round: 1.5,
     hole: 9.3, screw: "M10" }],
   ["60x60", "8-slot", 2.45, 15, { ...EIGHT, web: 1.5, wall: 1.8, across: 2, down: 2, corner: "box" }],
-  ["80x80", "", 3.97, 15, { ...TEN, web: 2.2, side: 2, across: 2, down: 2 }],
+  ["80x80", "", 3.97, 15, { ...TEN, side: 2.4, across: 2, down: 2 }],
   ["80x120", "", 6.07, 16, { ...SOLID, lip: 5, deep: 11.5, web: 1.5, wall: 1.5, side: 1.5, rib: 1.8, across: 3, down: 2 }],
   ["80x160", "", 10, 16, { ...SOLID, web: 2.8, wall: 3.2, side: 2.8, rib: 3, across: 4, down: 2 }],
   ["90x90", "", 4.93, 16, { ...TEN, cell: 45, deep: 14.5, web: 2.6, side: 2.4, wall: 1.9, across: 2, down: 2 }]];

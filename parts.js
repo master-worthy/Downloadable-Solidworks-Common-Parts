@@ -91,13 +91,39 @@ export function nameOf(part) {
 
 export const threadName = ({ size, pitch }) => pitch === PITCH[size] ? size : `${size} \u00d7 ${pitch}`;
 
-/** What people would call it, and what `understand` reads again: "Hex bolt M8 x 25". */
-export function titleOf(part) {
+/** What people would call it, and what `understand` reads again: "Hex bolt M8 x 25". Or without the length. */
+export function titleOf(part, long = true) {
   const { kind } = part, { label } = KINDS[kind];
-  if (kind === "profile") return `Profile ${[part.section.replace("x", " \u00d7 "), part.version].filter(Boolean).join(" ")}, ${part.length} mm`;
+  if (kind === "profile")
+    return `Profile ${[part.section.replace("x", " \u00d7 "), part.version].filter(Boolean).join(" ")}${long ? `, ${part.length} mm` : ""}`;
   if (kind === "washer") return `${{ normal: "Washer", wide: "Wide washer", spring: "Spring washer" }[part.type]} ${part.size}`;
   if (kind === "hammer") return `${label} ${part.rod} ${part.size}`;
-  return `${label} ${threadName(part)}${KINDS[kind].bolt ? ` \u00d7 ${part.length}` : ""}`;
+  return `${label} ${threadName(part)}${KINDS[kind].bolt && long ? ` \u00d7 ${part.length}` : ""}`;
+}
+
+// The most common rod for every hammer nut
+const HOLDS = { "20": ["20x20", "T-slot"], "30": ["30x30", "M"], "40": ["40x40", "M"], "40 slot 8": ["40x40", "Slot 8"], "45": ["45x45", "M"] };
+
+/** The hammer nut that fits into this rod, or null if there's no room for the usual one. */
+function hammerFor({ slot, lip, inside, deep, cell }) {
+  const rod = slot < 7 ? "20" : slot < 9 ? (cell === 40 ? "40 slot 8" : "30") : cell === 45 ? "45" : "40";
+  const [, , threads, , , long, wing] = HAMMER.find(row => row[0] === rod);
+  return long <= inside && wing <= deep - lip ? { kind: "hammer", rod, size: threads.at(-1) } : null;
+}
+
+/** What you'd use together with this part: a nut and washers for a bolt, a hammer nut for a rod, and so on. */
+export function matesOf(part) {
+  const { kind, size, pitch } = part, bolt = kind => ({ kind, size, pitch }), washer = type => ({ kind: "washer", type, size }), found = [];
+  if (kind === "profile") {
+    const nut = hammerFor(profileOf(part).shape);
+    if (nut) found.push(nut, { kind: "allen", size: nut.size }, { kind: "washer", type: "normal", size: nut.size });
+  } else if (kind === "hammer") {
+    const [section, version] = HOLDS[part.rod];
+    found.push({ kind: "profile", section, version }, bolt("allen"), washer("normal"));
+  } else if (kind === "nut") found.push(bolt("hex"), bolt("allen"), washer("normal"));
+  else if (kind === "washer") found.push(bolt("hex"), bolt("allen"), bolt("nut"));
+  else found.push(bolt("nut"), washer("normal"), washer("spring"));
+  return found.filter(wish => wish.kind === "profile" || sizesOf(wish).includes(wish.size));
 }
 
 /** The numbers that belong to a part, for its measurements and the table. */
