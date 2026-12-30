@@ -4,71 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IITBRT Common Parts</title>
-<meta name="description" content="Bolts, nuts, washers and aluminium profiles for the IIT Bombay Rocket Team. Pick one, check it on the drawing and download it as STEP or for SolidWorks.">
+<meta name="description" content="Bolts, nuts, washers and aluminium profiles for the IIT Bombay Rocket Team. Pick one, look at it in 3D and download it as STEP or for SolidWorks.">
 <link rel="icon" href="look/icon.svg" type="image/svg+xml">
+<link rel="preload" href="look/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="look/style.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
-<header>
-  <img src="look/logo.png" alt="IITB Rocket Team" width="98" height="58">
-  <h1>Common parts</h1>
-  <div class="say">
-    <label for="say">What do you need?</label>
-    <input id="say" type="text" placeholder="hex bolt M8 length 25 mm" spellcheck="false" autocapitalize="off" autocomplete="off">
+<section id="stage" aria-label="The part in 3D">
+  <p id="big" aria-hidden="true"><span></span><span></span></p>
+  <canvas id="canvas" tabindex="0" role="img" aria-label="The part in 3D. Drag it or use the arrow keys to turn it."></canvas>
+  <svg id="marks"></svg>
+  <div id="wait" role="status"><p>Loading the CAD engine. It's only slow the first time.</p><progress max="1" value="0"></progress></div>
+  <header>
+    <h1><img src="look/logo.png" alt="IITB Rocket Team Common Parts" width="98" height="58"></h1>
+    <nav id="kinds" role="radiogroup" aria-label="Part"></nav>
+  </header>
+  <footer>
+    <div id="looks" role="group" aria-label="View" hidden>
+      <button type="button" data-look="3d">3D</button><button type="button" data-look="side">Side</button><button type="button" data-look="end">End</button>
+    </div>
+    <p id="tip"></p>
+    <img id="mwi" src="look/mwi.png" alt="MWI, Master Worthy Initiatives" width="104" height="19">
+  </footer>
+  <div id="next" role="status" hidden></div>
+</section>
+
+<form id="panel" autocomplete="off">
+  <div id="name">
+    <label for="say">Type what you need, or pick it below</label><button id="link" type="button">Copy link</button>
+    <input id="say" type="text" spellcheck="false" autocapitalize="off" autocomplete="off">
     <p id="note" role="status"></p>
+    <p id="facts"></p>
   </div>
-</header>
-
-<main>
-  <form id="choose" autocomplete="off">
-    <fieldset id="kinds"><legend>Part</legend><div class="tiles"></div></fieldset>
-    <fieldset id="rods"><legend>T-slot rod</legend><div class="segments"></div></fieldset>
-    <fieldset id="types"><legend>Type</legend><div class="segments"></div></fieldset>
-    <fieldset id="sizes"><legend>Size</legend><div class="chips"></div></fieldset>
-    <fieldset id="versions"><legend>Version</legend><div class="versions"></div></fieldset>
-    <div id="lengths">
-      <div class="top"><label for="length" id="length-title">Length</label><span id="limits"></span></div>
-      <div class="measure"><input id="length" type="text" inputmode="decimal" aria-describedby="limits odd"><span>mm</span></div>
-      <div id="usual" class="segments" role="radiogroup" aria-label="Usual lengths"></div>
-      <p id="odd" role="status"></p>
-    </div>
-    <fieldset id="pitches"><legend>Thread</legend><div class="segments"></div></fieldset>
-    <fieldset id="threads"><legend>Thread in the model</legend><div class="segments"></div><p id="model"></p></fieldset>
-  </form>
-
-  <section id="sheet" aria-label="Drawing and downloads">
-    <div id="views">
-      <div id="tabs">
-        <button type="button" data-tab="drawing" aria-pressed="true">Drawing</button><button type="button" data-tab="solid" aria-pressed="false">3D</button>
-      </div>
-      <div id="drawing"></div>
-      <div id="solid"><canvas id="canvas" tabindex="0" role="img" aria-label="3D view. Drag it or use the arrow keys to turn it."></canvas>
-        <p id="canvas-text">Loading the 3D view</p></div>
-      <div id="next" role="status" hidden></div>
-    </div>
-    <div id="block">
-      <div class="name">
-        <h2 id="name"></h2>
-        <dl id="facts"></dl>
-        <button id="link" type="button">Copy link to this part</button>
-      </div>
-      <div class="get">
-        <div class="buttons">
-          <button id="step" type="button">Download STEP</button>
-          <button id="solidworks" type="button">Download for SolidWorks</button>
-          <button id="both" type="button">Download both</button>
-        </div>
-        <p id="about"></p>
-        <p id="trouble" role="alert"></p>
-      </div>
-    </div>
-  </section>
-</main>
-
-<footer>
-  <img src="look/mwi.png" alt="MWI, Master Worthy Initiatives" width="126" height="23">
-</footer>
+  <div class="line" id="rods" role="radiogroup" aria-labelledby="rods-title"><b id="rods-title">T-slot rod, in mm</b><div class="options"></div></div>
+  <div class="line" id="types" role="radiogroup" aria-labelledby="types-title"><b id="types-title">Type</b><div class="options"></div></div>
+  <div id="sizes" role="radiogroup" aria-labelledby="sizes-title"><b id="sizes-title">Size</b><div class="row"></div></div>
+  <div id="versions" role="radiogroup" aria-labelledby="versions-title"><b id="versions-title">Version</b><div class="row"></div></div>
+  <div id="lengths">
+    <div class="top"><label for="length" id="length-title">Length</label>
+      <span class="number"><input id="length" type="text" inputmode="decimal" aria-describedby="odd"><i>mm</i></span></div>
+    <div id="ruler" role="slider" tabindex="0" aria-labelledby="length-title"></div>
+    <p id="odd" role="status"></p>
+  </div>
+  <div class="lines">
+    <div class="line" id="pitches" role="radiogroup" aria-labelledby="pitches-title"><b id="pitches-title">Thread pitch</b><div class="options"></div></div>
+    <div class="line" id="threads" role="radiogroup" aria-labelledby="threads-title"><b id="threads-title">Thread in the model</b><div class="options"></div></div>
+  </div>
+  <div id="get">
+    <button id="solidworks" type="button">Download for SolidWorks</button>
+    <button id="step" type="button">STEP file</button>
+    <button id="both" type="button">Both files</button>
+    <p id="about"></p>
+    <p id="trouble" role="alert"></p>
+  </div>
+</form>
 <noscript><p>This page needs JavaScript, because it makes the files in your browser.</p></noscript>
 </body>
 </html>

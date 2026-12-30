@@ -1,7 +1,9 @@
-// The page: what you pick, the drawing, the 3D view and the downloads.
-import { KINDS, PITCH, RODS, TYPES, factsOf, lengthsOf, nameOf, pitchesOf, recipeOf, settle, sizesOf, standardOf, understand,
+// The page: what you pick, the 3D stage, the ruler and the downloads.
+import { KINDS, PITCH, RODS, TYPES, factsOf, lengthsOf, nameOf, pitchesOf, recipeOf, settle, sizesOf, standardOf, titleOf, understand,
   versionsOf } from "./parts.js";
-import { drawingOf, iconOf, pictureOf } from "./drawing.js";
+import { sceneOf } from "./marks.js";
+import { nextLength, rulerOn } from "./ruler.js";
+import { lineup } from "./shapes.js";
 import { viewOn } from "./view.js";
 
 const $ = id => document.getElementById(id);
@@ -10,10 +12,10 @@ const START = { kind: "hex", rod: "20", type: "normal", section: "20x20", versio
 const linked = () => understand(location.hash.slice(1).replace(/_|%20/g, " "));                 // the part that a link names
 let part = settle(linked(), START).part;
 
-// ---- the choices ----
+// ---- the panel ----
 
-const MODEL = { plain: ["None", "Light. Take this one for assemblies."], cosmetic: ["Cosmetic", "Shows the thread in drawings."],
-  real: ["Real", "Cut into the metal. Heavy, for pictures and 3D printing."] };
+const MODEL = { plain: "None", cosmetic: "Cosmetic", real: "Real" };
+const upper = text => text[0].toUpperCase() + text.slice(1);
 
 function choice(group, value, text, now) {
   const chosen = String(value) === String(now) ? " checked" : "";
@@ -22,89 +24,124 @@ function choice(group, value, text, now) {
 
 /** Writes a group of choices again, and keeps the cursor where it was. */
 function fill(id, html) {
-  const box = $(id).querySelector("div"), here = box.contains(document.activeElement) ? document.activeElement.value : null;
+  const box = $(id).querySelector("div") ?? $(id), here = box.contains(document.activeElement) ? document.activeElement.value : null;
   if (box.innerHTML === html) return;
   box.innerHTML = html;
   if (here !== null) [...box.querySelectorAll("input")].find(input => input.value === here)?.focus();
 }
 
 function show() {
-  const pitches = pitchesOf(part.kind, part.size), name = nameOf(part), washer = part.kind === "washer", profile = part.kind === "profile";
-  const titles = Object.entries(KINDS).map(([kind, { label }]) => [kind, { button: "Button head", profile: "Alu profile" }[kind] ?? label]);
-  fill("kinds", titles.map(([kind, title]) => choice("kind", kind, iconOf(kind) + title.replace(" ", "<br>"), part.kind)).join(""));
-  $("rods").hidden = part.kind !== "hammer";
-  fill("rods", RODS.map(rod => choice("rod", rod, `${rod} mm`, part.rod)).join(""));
-  for (const id of ["pitches", "threads"]) $(id).hidden = washer || profile;
+  const { kind } = part, { bolt } = KINDS[kind], washer = kind === "washer", profile = kind === "profile", pitches = pitchesOf(kind, part.size);
+  if (document.activeElement !== $("say")) write();
+  $("facts").textContent = facts();
+  $("rods").hidden = kind !== "hammer";
+  fill("rods", RODS.map(rod => choice("rod", rod, rod, part.rod)).join(""));
   $("types").hidden = !washer;
-  fill("types", TYPES.map(type => choice("type", type, type[0].toUpperCase() + type.slice(1), part.type)).join(""));
-  fill("sizes", sizesOf(part).map(size => profile ? choice("section", size, size, part.section) : choice("size", size, size, part.size)).join(""));
-  $("sizes").classList.toggle("long", profile);
-  const versions = profile ? versionsOf(part.section) : [];
-  $("versions").hidden = versions.length < 2;
-  if (versions.length > 1) fill("versions", versions.map(name => choice("version", name, pictureOf(part.section, name) + name, part.version)).join(""));
+  fill("types", TYPES.map(type => choice("type", type, upper(type), part.type)).join(""));
+  showSizes(profile);
   $("lengths").hidden = !lengthsOf(part);
   if (lengthsOf(part)) showLength();
-  fill("pitches", pitches.map(pitch => choice("pitch", pitch, `${pitch} mm ${pitch === PITCH[part.size] ? "coarse" : "fine"}`, part.pitch)).join(""));
-  fill("threads", Object.entries(MODEL).map(([value, [title]]) => choice("thread", value, title, part.thread)).join(""));
-  $("model").textContent = MODEL[part.thread][1];
-
-  $("name").innerHTML = name.replaceAll("_", "_<wbr>");                                         // a long name breaks after an underscore
-  $("facts").innerHTML = facts().map(([what, value]) => `<dt>${what}</dt><dd>${value}</dd>`).join("");
-  $("link").textContent = "Copy link to this part";
-  showDownloads(name);
-  draw();
+  $("pitches").hidden = pitches.length < 2 || washer || profile;
+  fill("pitches", pitches.map(pitch => choice("pitch", pitch, `${pitch} ${pitch === PITCH[part.size] ? "coarse" : "fine"}`, part.pitch)).join(""));
+  $("threads").hidden = washer || profile;
+  fill("threads", Object.entries(MODEL).map(([value, title]) => choice("thread", value, title, part.thread)).join(""));
+  for (const input of $("kinds").querySelectorAll("input")) input.checked = input.value === kind;
+  const halves = profile ? part.section.split("x") : bolt ? [part.size, part.length] : ["M", part.size.slice(1)];
+  [...$("big").children].forEach((half, n) => { half.textContent = halves[n]; });
+  fitBig();
+  $("looks").lastElementChild.textContent = bolt || profile ? "End" : "Top";
+  showDownloads();
   model();
-  history.replaceState(null, "", `#${name}`);
+  clearTimeout(naming);
+  naming = setTimeout(() => history.replaceState(null, "", `#${nameOf(part)}`), 120);
+}
+let naming = 0;
+
+/** Puts the name of the part into the box, as big as it fits. */
+function write() {
+  const box = $("say");
+  box.value = titleOf(part);
+  box.style.fontSize = "";
+  for (let size = 28; size > 18 && box.scrollWidth > box.clientWidth; size--) box.style.fontSize = `${size}px`;
 }
 
-function showLength() {
-  const field = $("length"), { usual, shortest, longest } = lengthsOf(part), { bolt } = KINDS[part.kind];
-  if (document.activeElement !== field) field.value = part.length;
-  const near = usual.reduce((best, length, n) => Math.abs(length - part.length) < Math.abs(usual[best] - part.length) ? n : best, 0);
-  const smallest = bolt ? usual.findIndex(length => length >= parseFloat(part.size.slice(1))) : 0;
-  const from = Math.max(smallest, Math.min(near - 2, usual.length - 6));
-  $("usual").innerHTML = usual.slice(from, from + 6).map(length => choice("usual", length, length, part.length)).join("");
-  const under = usual.filter(length => length < part.length).at(-1), over = usual.find(length => length > part.length);
-  const nearest = [under, over].filter(Boolean).join(" and ");
-  $("length-title").textContent = bolt ? "Length under the head" : "Length";
-  $("limits").textContent = `any, from ${shortest} to ${longest} mm`;
-  $("odd").textContent = !bolt || usual.includes(part.length) ? "" : `Shops don't usually have ${part.length} mm. The nearest are ${nearest} mm.`;
-}
-
-function facts() {
-  const f = factsOf(part), standard = ["Standard", standardOf(part)];
-  if (part.kind === "profile") {
-    const holes = f.circles.filter(([, , r]) => 2 * r === f.hole).length, kg = f.weight * part.length / 1000;
-    const hole = f.square ? `${f.square} mm square` : f.hole ? `${holes > 1 ? `${holes} \u00d7 ` : ""}\u00d8${f.hole}${f.screw ? `, for ${f.screw}` : ""}` : "none";
-    return [["Slot", `${f.slot} mm${f.end ? `, ${f.end} mm at the ends` : ""}`], ["Hole", hole], ["Weight", `${f.weight} kg/m, so ${+kg.toPrecision(3)} kg`],
-      ["From", `Crystal Technology, page ${f.page}`]];
+/** The sizes, drawn next to each other to scale. Profiles have too many, so there it's the versions of the chosen size that are drawn. */
+function showSizes(profile) {
+  const sizes = sizesOf(part), versions = profile ? versionsOf(part.section) : [], row = $("sizes").querySelector("div");
+  row.classList.toggle("table", profile);
+  row.classList.toggle("few", !profile && sizes.length < 6);
+  if (profile) fill("sizes", sizes.map(size => choice("section", size, size.replace("x", "\u00d7"), part.section)).join(""));
+  else {
+    const pictures = lineup(sizes.map(size => ({ ...part, size, pitch: PITCH[size] })), part.kind === "hammer" ? 40 : Math.min(row.clientWidth / 8.8, 54));
+    fill("sizes", sizes.map((size, n) => choice("size", size, pictures[n] + size, part.size)).join(""));
   }
-  if (part.kind === "washer")
-    return [standard, ["Fits", `${part.size} bolts`], ["Size", `${f.wide} mm wide, ${f.high} mm thick`],
-      ...(f.slit ? [["Shape", "flat, like when it's tight"]] : [])];
-  const rows = [["Thread", `${part.size} \u00d7 ${part.pitch}, ${part.pitch === PITCH[part.size] ? "coarse" : "fine"}`]];
-  if (part.kind === "hammer") return [["Fits", `${part.rod} mm rods with a ${f.slot} mm slot`], ...rows, ["Standard", "none, so measure yours"]];
-  if (part.kind === "nut") return [standard, ...rows, ["Spanner", `${f.wide} mm`]];
-  return [standard, ...rows, f.key ? ["Key", `${f.key} mm, ${f.deep} mm deep`] : ["Spanner", `${f.wide} mm`]];
+  $("versions").hidden = versions.length < 2;
+  if (versions.length < 2) return;
+  const pictures = lineup(versions.map(version => ({ ...part, version })), 36);
+  $("versions").querySelector("div").classList.toggle("few", versions.length < 6);
+  fill("versions", versions.map((version, n) => choice("version", version, pictures[n] + version, part.version)).join(""));
+}
+
+const ruler = rulerOn($("ruler"), length => wish({ length }));
+function showLength() {
+  const { usual } = lengthsOf(part), { bolt } = KINDS[part.kind];
+  if (document.activeElement !== $("length")) $("length").value = part.length;
+  $("length-title").textContent = bolt ? "Length under the head" : "Length";
+  const near = [usual.filter(length => length < part.length).at(-1), usual.find(length => length > part.length)].filter(Boolean);
+  $("odd").textContent = !bolt || usual.includes(part.length) ? ""
+    : `Shops don't usually have ${part.length} mm. The nearest ${near.length > 1 ? "are" : "is"} ${near.join(" and ")} mm.`;
+  ruler.show(part);
+}
+
+/** One line about the part with what you can't read off the 3D view. */
+function facts() {
+  const { kind, length, pitch, size, type } = part, f = factsOf(part);
+  if (kind === "profile") {
+    const holes = f.circles.filter(([, , r]) => 2 * r === f.hole).length;
+    const hole = f.square ? `Square hole, ${f.square} mm. ` : !f.hole ? ""
+      : `${holes > 1 ? `${holes} holes` : "Hole"} \u00d8${f.hole}${f.screw ? ` for ${f.screw}` : ""}. `;
+    return `${f.weight} kg per metre, so this one weighs ${+(f.weight * length / 1000).toPrecision(2)} kg. ${hole}Page ${f.page} in the catalogue.`;
+  }
+  if (kind === "hammer") return `For ${f.slot} mm slots. There is no standard for these, so measure one of yours.`;
+  if (kind === "washer") return `${standardOf(part)}, for ${size} bolts${type === "spring" ? ". Drawn flat, the way it is when it's tight." : ""}`;
+  return `${standardOf(part)}, pitch ${pitch} mm, for a ${f.key ? `${f.key} mm Allen key` : `${f.wide} mm spanner`}`;
 }
 
 /** Takes a wish over and says what had to change. */
-function wish(wishes, note = "") {
+function wish(wishes) {
   const { part: settled, notes } = settle(wishes, part);
   part = settled;
-  $("note").textContent = notes.join(" ") || note;
-  $("next").hidden = true;
+  $("note").textContent = notes.join(" ");
+  if (!$("next").hidden) explain("");
   show();
 }
 
-$("choose").addEventListener("submit", event => event.preventDefault());
-$("choose").addEventListener("change", ({ target: { name, value } }) => {
+function picked({ target: { name, value } }) {
   if (["kind", "rod", "type", "section", "version"].includes(name)) wish({ [name]: value });
   if (name === "size") wish({ size: value, fine: part.pitch !== PITCH[part.size] && pitchesOf(part.kind, value).length > 1 });
   if (name === "pitch") wish({ pitch: +value });
   if (name === "thread") wish({ thread: value });
-  if (name === "usual") { $("length").value = value; wish({ length: +value }); }
+}
+$("panel").addEventListener("submit", event => event.preventDefault());
+$("panel").addEventListener("change", picked);
+$("kinds").addEventListener("change", picked);
+$("kinds").innerHTML = Object.entries(KINDS).map(([kind, { label }]) => `<label class="kind"><input type="radio" name="kind" value="${kind}"><span>`
+  + `<img src="look/${kind}.webp" alt="" width="72" height="48">${{ button: "Button head", profile: "Alu profile" }[kind] ?? label}</span></label>`).join("");
+
+$("say").addEventListener("focus", () => $("say").select());
+$("say").addEventListener("input", () => {
+  const wishes = understand($("say").value);
+  if (Object.keys(wishes).length) wish(wishes);
+  else $("note").textContent = $("say").value.trim() ? "Try something like: allen M6x16, washer M8 or profile 20x40 500" : "";
 });
+$("say").addEventListener("keydown", event => { if (event.key === "Enter") $("say").blur(); });
+$("say").addEventListener("blur", write);
+$("link").addEventListener("click", async () => {
+  const url = `${location.href.split("#")[0]}#${nameOf(part)}`;
+  try { await navigator.clipboard.writeText(url); $("link").textContent = "Link copied"; } catch { prompt("Copy this link", url); }
+  setTimeout(() => { $("link").textContent = "Copy link"; }, 2000);
+});
+window.addEventListener("hashchange", () => wish(linked()));
 
 /** Takes a typed length over as soon as it's possible, and never writes into the box while somebody types in it. */
 function typed(box) {
@@ -116,67 +153,82 @@ $("length").addEventListener("focus", () => $("length").select());
 $("length").addEventListener("input", () => typed($("length")));
 $("length").addEventListener("blur", () => { $("length").value = part.length; showLength(); });
 $("length").addEventListener("keydown", event => { if (event.key === "Enter") $("length").blur(); });
-$("say").addEventListener("input", () => {
-  const wishes = understand($("say").value);
-  if (Object.keys(wishes).length) wish(wishes);
-  else $("note").textContent = $("say").value.trim() ? "Try something like: hex M8x25, washer M8 or profile 20x20 500" : "";
-});
-window.addEventListener("hashchange", () => wish(linked()));
-
-// ---- the drawing ----
-
-function draw() {
-  const wide = Math.floor($("drawing").clientWidth), high = Math.floor($("drawing").clientHeight);
-  if (!wide || !high) return;
-  const box = $("drawing").querySelector("input, select");                                      // somebody is typing on the drawing
-  $("drawing").querySelector("svg")?.remove();
-  $("drawing").insertAdjacentHTML("afterbegin", drawingOf(part, wide, high));
-  if (box) follow(box);
-}
-new ResizeObserver(draw).observe($("drawing"));
-
-// With enough room the drawing and the 3D view are next to each other, otherwise there are two tabs
-new ResizeObserver(() => $("views").classList.toggle("wide", Boolean(view) && $("views").clientWidth >= 700)).observe($("views"));
-function tab(name) {
-  $("views").dataset.tab = name;
-  for (const button of $("tabs").children) button.setAttribute("aria-pressed", button.dataset.tab === name);
-}
-$("tabs").addEventListener("click", ({ target }) => { if (target.dataset.tab) tab(target.dataset.tab); });
-tab("drawing");
-
-/** Puts the box over the size that it changes, also after the drawing has moved. */
-function follow(box) {
-  const text = $("drawing").querySelector(`[data-edit="${box.tagName === "INPUT" ? "length" : "size"}"] text`);
-  if (!text) return;
-  const sheet = $("drawing").getBoundingClientRect(), place = text.getBoundingClientRect();
-  box.style.left = `${Math.min(Math.max(place.x + place.width / 2 - sheet.x, 56), sheet.width - 56)}px`;
-  box.style.top = `${place.y + place.height / 2 - sheet.y}px`;
-  text.setAttribute("visibility", "hidden");
-}
-
-/** A blue size on the drawing turns into a box, right where it is. */
-function edit(event) {
-  const what = event.target.closest?.("[data-edit]")?.dataset.edit;
-  if (!what || (event.type === "keydown" && event.key !== "Enter" && event.key !== " ")) return;
+for (const id of ["length", "ruler"]) $(id).addEventListener("keydown", event => {                                // the arrow keys go to the next usual length
+  const way = { ArrowUp: 1, ArrowDown: -1, ArrowRight: id === "ruler" && 1, ArrowLeft: id === "ruler" && -1 }[event.key];
+  if (!way) return;
   event.preventDefault();
-  const box = document.createElement(what === "length" ? "input" : "select");
-  if (what === "length") {
-    Object.assign(box, { type: "text", inputMode: "decimal", value: part.length, ariaLabel: "Length in mm" });
-    box.addEventListener("input", () => typed(box));
-  } else {
-    box.ariaLabel = "Size";
-    box.append(...sizesOf(part).map(name => new Option(name, name, false, name === part.size)));
-    box.addEventListener("change", () => { wish({ size: box.value }); box.blur(); });
-  }
-  box.addEventListener("keydown", ({ key }) => { if (key === "Enter" || key === "Escape") box.blur(); });
-  box.addEventListener("blur", () => { box.remove(); draw(); }, { once: true });
-  $("drawing").append(box);
-  follow(box);
-  box.focus();
-  box.select?.();
+  wish({ length: nextLength(part, way) });
+  $("length").value = part.length;
+});
+
+// ---- the stage ----
+
+/** The size in big letters behind the part, half on the left and half on the right of it. */
+function fitBig() {
+  const big = $("big"), { clientWidth: W, clientHeight: H } = $("stage");
+  big.style.fontSize = "200px";
+  const wide = [...big.children].reduce((sum, half) => sum + half.offsetWidth, 12);
+  big.style.fontSize = `${Math.min(200 * (W - 72) / wide, H * 0.74)}px`;
 }
-$("drawing").addEventListener("click", edit);
-$("drawing").addEventListener("keydown", edit);
+new ResizeObserver(() => { fitBig(); showSizes(part.kind === "profile"); }).observe($("stage"));
+document.fonts?.ready.then(() => { fitBig(); write(); });
+
+/** The number on the part turns into a box, right where it is. */
+function edit(event) {
+  if (!event.target.closest?.("[data-edit]") || (event.type === "keydown" && event.key !== "Enter" && event.key !== " ")) return;
+  event.preventDefault();
+  const box = Object.assign(document.createElement("input"), { type: "text", inputMode: "decimal", value: part.length, ariaLabel: "Length in mm" });
+  const follow = () => {
+    const spot = view.spot("length");
+    if (spot) Object.assign(box.style, { left: `${spot[0]}px`, top: `${spot[1]}px` });
+    if (box.isConnected) requestAnimationFrame(follow);
+  };
+  box.addEventListener("input", () => typed(box));
+  box.addEventListener("keydown", ({ key }) => { if (key === "Enter" || key === "Escape") box.blur(); });
+  box.addEventListener("blur", () => { box.remove(); showLength(); }, { once: true });
+  $("stage").append(box);
+  follow();
+  box.focus();
+  box.select();
+}
+$("marks").addEventListener("pointerdown", edit);
+$("marks").addEventListener("keydown", edit);
+
+const worker = new Worker(new URL("./engine.js", import.meta.url), { type: "module" }), waiting = new Map();
+let count = 0;
+worker.onmessage = ({ data }) => {
+  if (data.loaded) $("wait").querySelector("progress")?.setAttribute("value", data.loaded);
+  waiting.get(data.id)?.(data);
+  waiting.delete(data.id);
+};
+worker.onerror = () => { for (const done of waiting.values()) done({ problem: "this browser is too old for it" }); waiting.clear(); };
+const engine = (wanted, look = false) => new Promise(done => { waiting.set(++count, done); worker.postMessage({ id: count, part: wanted, look }); });
+
+const room = { top: 96, bottom: 46, across: 86, along: 62 };
+let view = null, building = false, stale = false;
+try { view = viewOn($("canvas"), $("marks"), room); } catch { /* then there's no 3D */ }
+if (view) view.onpose = pose => { for (const button of $("looks").children) button.setAttribute("aria-pressed", button.dataset.look === pose); };
+else $("wait").textContent = "This browser can't show 3D. The downloads work anyway.";
+$("looks").addEventListener("click", ({ target }) => { if (target.dataset.look) view.look(target.dataset.look); });
+
+/** Builds the part for the stage. If something else gets picked meanwhile, only the last one counts. */
+async function model() {
+  stale = true;
+  if (building || !view) return;
+  building = true;
+  while (stale) {
+    stale = false;
+    const now = part, { W, H } = factsOf(now), shown = now.kind === "profile" ? Math.min(now.length, Math.ceil(2.1 * Math.max(W, H))) : now.length;
+    const { shape, problem } = await engine({ ...now, length: shown }, true);
+    if (stale) continue;
+    $("wait").textContent = problem ? "The CAD engine didn't load. Check your internet connection and reload the page." : "";
+    if (problem) continue;
+    $("tip").textContent = shown < now.length ? "Drag to turn it. It's shown shorter than it is." : "Drag to turn it";
+    view.show(shape, sceneOf(now, shown));
+    $("looks").hidden = false;
+  }
+  building = false;
+}
 
 // ---- downloads ----
 
@@ -186,46 +238,14 @@ function save(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
-function showDownloads(name) {
+function showDownloads() {
   const real = part.thread === "real";
   $("step").setAttribute("aria-disabled", real);
-  const step = part.thread === "cosmetic" ? "STEP can't hold a cosmetic thread, so that one comes plain." : "STEP opens in any CAD program.";
-  $("about").textContent = real
-    ? "A real thread has to come from SolidWorks. Double-click its file, and your own SolidWorks builds the SLDPRT and a STEP with the thread."
-    : `${step} The SolidWorks file is small: double-click it, and your own SolidWorks builds ${name}.SLDPRT.`;
+  $("about").textContent = real ? "Only SolidWorks can cut a real thread. Double-click the file, and you get the SLDPRT and a STEP."
+    : part.thread === "cosmetic" ? "Double-click the SolidWorks file and it builds the SLDPRT. The STEP comes without a thread."
+    : "Double-click the SolidWorks file and it builds the SLDPRT. A STEP opens in any CAD program.";
   $("trouble").textContent = "";
 }
-
-const worker = new Worker(new URL("./engine.js", import.meta.url), { type: "module" }), waiting = new Map();
-let count = 0;
-worker.onmessage = ({ data }) => { waiting.get(data.id)?.(data); waiting.delete(data.id); };
-worker.onerror = () => { for (const done of waiting.values()) done({ problem: "this browser is too old for it" }); waiting.clear(); };
-const engine = (wanted, look = false) => new Promise(done => { waiting.set(++count, done); worker.postMessage({ id: count, part: wanted, look }); });
-
-// ---- the 3D view ----
-
-let view = null, building = false, stale = false;
-try { view = viewOn($("canvas")); } catch { /* then there's only the drawing */ }
-
-/** Builds the part for the 3D view. If something else gets picked meanwhile, only the last one counts. */
-async function model() {
-  stale = true;
-  if (building || !view) return;
-  building = true;
-  while (stale) {
-    stale = false;
-    const now = part, profile = now.kind === "profile", { d, pitch, run, high, wing, W, H } = factsOf(now), { bolt } = KINDS[now.kind];
-    const short = profile ? Math.min(now.length, Math.ceil(1.7 * Math.max(W, H))) : now.length;                // or you'd only see a thin stick
-    const { shape, problem } = await engine({ ...now, length: short }, true);
-    $("canvas-text").textContent = problem ? "The 3D view didn't load. The drawing is right anyway."
-      : short === now.length ? "Drag to turn it" : "Drag to turn it. Only a short piece is shown.";
-    if (problem || stale) continue;
-    const start = bolt ? -now.length : -(wing ?? high), thread = now.thread === "plain" ? [0, 0, 0, 1] : [start, start + (bolt ? run : high), pitch, d / 2];
-    view.show(shape, thread, ...(bolt || profile ? [[0.62, 0.42, -0.72], [0, 1, 0]] : [[0.72, -0.62, -0.42], [1, 0, 0]]));
-  }
-  building = false;
-}
-if (!view) $("solid").remove(), $("tabs").remove();
 
 /** Makes the STEP file and saves it. Returns what went wrong, if anything. */
 async function saveStep() {
@@ -236,20 +256,27 @@ async function saveStep() {
 
 /** Saves the small file that lets SolidWorks build the part, and says what to do with it. */
 async function saveForSolidWorks() {
-  const name = nameOf(part), next = $("next"), recipe = recipeOf(part), { thread } = part;
+  const name = nameOf(part), recipe = recipeOf(part), { thread } = part;
   const answer = await fetch(new URL("./solidworks.txt", import.meta.url)).catch(() => null);
   if (!answer?.ok) return "The SolidWorks file didn't load. Check your internet connection and try again.";
   const text = (await answer.text()).replaceAll("PART_NAME", name).replace("PART_STEPS", () => recipe);
   save(`${name}.cmd`, text.replace(/\r?\n/g, "\r\n"), "application/octet-stream");
-  next.innerHTML = `<button type="button" aria-label="Close">\u00d7</button><h3>Now open ${name}.cmd in your downloads</h3><ol>
+  explain(`<button type="button" aria-label="Close">\u00d7</button><h3>Now open ${name}.cmd in your downloads</h3><ol>
     <li>Double-click it. If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</li>
     <li>SolidWorks builds the part and saves <b>${name}.SLDPRT</b> in the same folder${thread === "real" ? ", and a STEP with the thread" : ""}.</li>
     <li>For a shared assembly, move it to the team folder first. Otherwise the assembly can't find it on another PC.</li></ol>
     <p>Does Windows refuse to open it at all? Then Smart App Control is on. ${thread === "real" ? "Ask a teammate to run it for you."
-    : "Use the STEP file instead: open it in SolidWorks, and File &gt; Save As turns it into a part."}</p>`;
-  next.hidden = false;
+    : "Use the STEP file instead: open it in SolidWorks, and File &gt; Save As turns it into a part."}</p>`);
 }
-$("next").addEventListener("click", ({ target }) => { if (target.closest("button")) $("next").hidden = true; });
+
+/** Shows this over the bottom of the stage, and the part moves up. With nothing to say it closes again. */
+function explain(html) {
+  $("next").innerHTML = html;
+  $("next").hidden = !html;
+  room.bottom = html ? $("next").offsetHeight : 46;
+  view?.refresh();
+}
+$("next").addEventListener("click", ({ target }) => { if (target.closest("button")) explain(""); });
 
 /** Runs a download and shows on its button that it's busy. */
 async function run(button, what, ...jobs) {
@@ -263,12 +290,8 @@ async function run(button, what, ...jobs) {
   button.textContent = text;
   $("trouble").textContent = problems.filter(Boolean).join(" ");
 }
-$("link").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(location.href); $("link").textContent = "Link copied"; }
-  catch { $("link").textContent = "Copy the address of this page instead"; }
-});
-$("step").addEventListener("click", () => run($("step"), "Making the STEP file", saveStep));
+$("step").addEventListener("click", () => run($("step"), "Making it", saveStep));
 $("solidworks").addEventListener("click", () => run($("solidworks"), "Getting it ready", saveForSolidWorks));
-$("both").addEventListener("click", () => run($("both"), "Making both files", ...(part.thread === "real" ? [] : [saveStep]), saveForSolidWorks));
+$("both").addEventListener("click", () => run($("both"), "Making them", ...(part.thread === "real" ? [] : [saveStep]), saveForSolidWorks));
 
 show();

@@ -89,7 +89,18 @@ export function nameOf(part) {
   return file + (part.kind === "hammer" ? `_${part.rod}` : "") + `_${size}` + (bolt ? `x${part.length}` : "") + THREADS[part.thread];
 }
 
-/** The numbers that belong to a part, for the drawing and the table next to it. */
+export const threadName = ({ size, pitch }) => pitch === PITCH[size] ? size : `${size} \u00d7 ${pitch}`;
+
+/** What people would call it, and what `understand` reads again: "Hex bolt M8 x 25". */
+export function titleOf(part) {
+  const { kind } = part, { label } = KINDS[kind];
+  if (kind === "profile") return `Profile ${[part.section.replace("x", " \u00d7 "), part.version].filter(Boolean).join(" ")}, ${part.length} mm`;
+  if (kind === "washer") return `${{ normal: "Washer", wide: "Wide washer", spring: "Spring washer" }[part.type]} ${part.size}`;
+  if (kind === "hammer") return `${label} ${part.rod} ${part.size}`;
+  return `${label} ${threadName(part)}${KINDS[kind].bolt ? ` \u00d7 ${part.length}` : ""}`;
+}
+
+/** The numbers that belong to a part, for its measurements and the table. */
 export function factsOf(part) {
   if (part.kind === "profile") return { ...profileOf(part), ...profileOf(part).shape, ...outlineOf(profileOf(part)) };
   const d = parseFloat(part.size.slice(1)), facts = { d, pitch: part.pitch, minor: d - 1.0825 * part.pitch };

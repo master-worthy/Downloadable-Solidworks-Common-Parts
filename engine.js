@@ -7,12 +7,18 @@ const FAR = 500;
 const PLACE = { front: (x, y) => [x, y, 0], top: (x, y) => [x, 0, -y], right: (x, y) => [0, y, -x] };      // how SolidWorks puts its planes
 let loading;
 
-/** Loads the CAD engine, once. It's 7 MB and the browser keeps it. */
+/** Loads the CAD engine, once, and tells the page how far it is. It's 7 MB and the browser keeps it. */
 function load() {
   return loading ??= (async () => {
     const answer = await fetch(new URL("./engine/cad.wasm.gz", import.meta.url));
     if (!answer.ok) throw new Error(`the CAD engine didn't load (${answer.status})`);
-    let bytes = await answer.arrayBuffer();
+    const all = +answer.headers.get("content-length"), reader = answer.body.getReader(), pieces = [];
+    for (let piece, got = 0; !(piece = await reader.read()).done;) {
+      pieces.push(piece.value);
+      got += piece.value.length;
+      if (all) postMessage({ loaded: Math.min(got / all, 1) });
+    }
+    let bytes = await new Blob(pieces).arrayBuffer();
     const [first, second] = new Uint8Array(bytes, 0, 2);
     if (first === 0x1f && second === 0x8b)              // still packed
       bytes = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();

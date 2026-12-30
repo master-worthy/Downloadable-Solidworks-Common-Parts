@@ -1,6 +1,6 @@
 # Common parts
 
-Bolts, nuts, washers and aluminium profiles for the IIT Bombay Rocket Team. Pick one, check it on the drawing and download it as STEP or for SolidWorks.
+Bolts, nuts, washers and aluminium profiles for the IIT Bombay Rocket Team. Pick one, look at it in 3D and download it as STEP or for SolidWorks.
 
 **The page: https://master-worthy.github.io/Downloadable-Solidworks-Common-Parts/**
 
@@ -18,7 +18,8 @@ Bolts, nuts, washers and aluminium profiles for the IIT Bombay Rocket Team. Pick
 | Spring washer, drawn flat like when the bolt is tight | DIN 127 B | M2 to M20 |
 | Aluminium profile, 37 different ones | Crystal Technology catalogue 2023-24 | 15x120 to 90x90, 5 to 6000 mm long |
 
-Bolts can have any length. M8 and up also come with a fine thread.
+Bolts can have any length. M8 and up also come with a fine thread. You can also just type what you need, like `allen m6x16` or
+`profile 20x40 1500`, and the address of the page always leads back to the same part.
 
 ## The two downloads
 
@@ -44,8 +45,10 @@ right within 4%. The small grooves and roundings inside are left out.
 | --- | --- |
 | `parts.js` | All sizes, and the steps that build every part. Both downloads follow the same steps. |
 | `profiles.js` | The aluminium profiles, and how their shape follows from the numbers |
-| `drawing.js` | The drawing on the page |
-| `view.js` | The 3D view on the page |
+| `view.js` | The 3D view |
+| `marks.js` | Which measurements are on the part in the 3D view |
+| `shapes.js` | The small pictures of the sizes |
+| `ruler.js` | The ruler for the length |
 | `engine.js` | Follows the steps in the browser and makes the STEP file |
 | `solidworks.txt` | The `.cmd` file. The page puts the steps of the chosen part into it. |
 | `app.js`, `index.html`, `look/` | The page itself |
