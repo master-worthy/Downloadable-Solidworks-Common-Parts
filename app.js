@@ -44,7 +44,7 @@ function show() {
   fill("threads", Object.entries(MODEL).map(([value, [title]]) => choice("thread", value, title, part.thread)).join(""));
   $("model").textContent = MODEL[part.thread][1];
 
-  $("name").textContent = name;
+  $("name").innerHTML = name.replaceAll("_", "_<wbr>");                                         // a long name breaks after an underscore
   $("facts").innerHTML = facts().map(([what, value]) => `<dt>${what}</dt><dd>${value}</dd>`).join("");
   $("link").textContent = "Copy link to this part";
   showDownloads(name);
